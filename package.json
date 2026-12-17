@@ -1,6 +1,6 @@
 {
   "name": "@codefreezefi/opengeni-agents",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Opengeni.ai agent definitions and PR review runner for the Codefreeze.fi GitHub organization",
   "license": "MIT",
   "repository": {

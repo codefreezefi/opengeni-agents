@@ -1,12 +1,22 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process"
-import { appendFileSync, readFileSync } from "node:fs"
+import { execFileSync, spawnSync } from "node:child_process"
+import { appendFileSync, existsSync, readFileSync } from "node:fs"
+import { basename } from "node:path"
 import process from "node:process"
 import { OpenGeni } from "@opengeni/sdk/chat"
 
-const AGENT_KEY = "pr-review-clarity"
-const COMMENT_MARKER = "<!-- opengeni-pr-review:clarity -->"
+const REVIEW_AGENTS = [
+  { key: "pr-review-clarity", check: "clarity", label: "clarity" },
+  { key: "pr-review-documentation", check: "documentation", label: "documentation" },
+  { key: "pr-review-security", check: "security", label: "security" },
+  { key: "pr-review-test-coverage", check: "test-coverage", label: "test coverage" },
+] as const
+
+type ReviewAgent = (typeof REVIEW_AGENTS)[number]
+
 const MAX_DIFF_CHARS = 120_000
+const MAX_CONTEXT_CHARS = 40_000
+const MAX_REPORT_CHARS = 40_000
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -29,6 +39,43 @@ const parseJson = (text: string, what: string): unknown => {
     throw new Error(`${what} is not valid JSON`)
   }
 }
+
+const truncate = (text: string, limit: number): string =>
+  text.length > limit ? `${text.slice(0, limit)}\n\n[truncated at ${limit} characters]` : text
+
+const parseAgentSelection = (args: string[]): ReviewAgent[] => {
+  const names: string[] = []
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index]
+    if (argument === "--agents") {
+      const value = args[index + 1]
+      if (value === undefined) throw new Error("--agents needs a value")
+      names.push(...value.split(","))
+      index += 1
+    } else if (argument.startsWith("--agents=")) {
+      names.push(...argument.slice("--agents=".length).split(","))
+    } else {
+      names.push(argument)
+    }
+  }
+  const requested = names.map((name) => name.trim()).filter((name) => name !== "")
+  if (requested.length === 0) return [...REVIEW_AGENTS]
+  const selected = requested.map((name) => {
+    const agent = REVIEW_AGENTS.find(
+      (candidate) => candidate.key === name || candidate.check === name,
+    )
+    if (agent === undefined) {
+      throw new Error(
+        `Unknown agent '${name}'. Choose one of: ${REVIEW_AGENTS.map((candidate) => candidate.check).join(", ")}.`,
+      )
+    }
+    return agent
+  })
+  return [...new Set(selected)]
+}
+
+const markdownFence = (language: string, text: string): string =>
+  `\`\`\`\`${language}\n${text}\n\`\`\`\``
 
 const eventPath = requiredEnv("GITHUB_EVENT_PATH")
 const event = parseJson(readFileSync(eventPath, "utf8"), "GITHUB_EVENT_PATH")
@@ -61,15 +108,16 @@ const gitDiff = (...args: string[]): string =>
   git(["diff", "--no-color", ...args, `${baseSha}...${headSha}`])
 
 const stat = gitDiff("--stat")
-let diff = gitDiff("--unified=20")
-if (diff.length > MAX_DIFF_CHARS) {
-  diff = `${diff.slice(0, MAX_DIFF_CHARS)}\n\n[diff truncated at ${MAX_DIFF_CHARS} characters]`
-}
+const diff = truncate(gitDiff("--unified=20"), MAX_DIFF_CHARS)
+const changedFiles = gitDiff("--name-only")
+  .split("\n")
+  .map((path) => path.trim())
+  .filter((path) => path !== "")
 
 const title = stringValue(pr.title) ?? ""
 const author = isRecord(pr.user) ? (stringValue(pr.user.login) ?? "unknown") : "unknown"
 const body = stringValue(pr.body) ?? "(no description)"
-const prompt = [
+const basePrompt = [
   `Review pull request #${number} in ${repository}.`,
   "",
   `Title: ${title}`,
@@ -85,39 +133,96 @@ const prompt = [
   stat === "" ? "(none)" : stat,
   "",
   "Diff:",
-  "````diff",
-  diff,
-  "````",
+  markdownFence("diff", diff),
 ].join("\n")
 
-const apiKey = requiredEnv("OPENGENI_API_KEY")
-const workspaceId = requiredEnv("OPENGENI_WORKSPACE_ID")
-const baseUrl = envValue("OPENGENI_API_BASE_URL")
+const readOptionalFile = (path: string): string | undefined => {
+  if (!existsSync(path)) return undefined
+  try {
+    return stringValue(readFileSync(path, "utf8"))
+  } catch {
+    return undefined
+  }
+}
 
-const og = new OpenGeni({
-  apiKey,
-  ...(baseUrl === undefined ? {} : { baseUrl }),
-  source: "registration-pr-review",
-})
+const dependencyReport = (): string | undefined => {
+  if (!existsSync("package.json")) return undefined
+  const result = spawnSync("npm", ["outdated", "--json"], {
+    encoding: "utf8",
+    timeout: 60_000,
+    maxBuffer: 5 * 1024 * 1024,
+  })
+  const stdout = result.stdout.trim()
+  if (stdout !== "") return truncate(stdout, MAX_REPORT_CHARS)
+  return result.status === 0 ? "{}" : undefined
+}
 
-const chat = await og.chat({
-  workspaceId,
-  conversation: `${AGENT_KEY}:${repository}:${number}:${headSha}`,
-  create: {
-    agent: AGENT_KEY,
-    unattended: true,
-    sandboxBackend: "none",
-    agentOverrides: "reject",
-    metadata: {
-      repository,
-      pullRequest: number,
-      headSha,
-    },
-  },
-})
+const isTestFile = (path: string): boolean =>
+  /(^|\/)(__tests__|tests?)\//u.test(path) || /\.(test|spec)\.[^/]+$/u.test(path)
 
-const reply = await chat.send(prompt)
-const raw = reply.text.trim()
+const existingTestsContext = (): string | undefined => {
+  const stems = [
+    ...new Set(
+      changedFiles
+        .filter((path) => !isTestFile(path))
+        .map((path) =>
+          basename(path)
+            .replace(/\.[^.]+$/u, "")
+            .toLowerCase(),
+        )
+        .filter((stem) => stem !== ""),
+    ),
+  ]
+  if (stems.length === 0) return undefined
+  const testFiles = git(["ls-files"])
+    .split("\n")
+    .filter((path) => path !== "" && isTestFile(path))
+    .filter((path) => stems.some((stem) => path.toLowerCase().includes(stem)))
+  const sections: string[] = []
+  let total = 0
+  for (const path of testFiles.slice(0, 10)) {
+    const content = readOptionalFile(path)
+    if (content === undefined) continue
+    const section = `### ${path}\n\n${markdownFence("", content)}`
+    if (total + section.length > MAX_CONTEXT_CHARS) break
+    sections.push(section)
+    total += section.length
+  }
+  if (sections.length === 0) return undefined
+  return `Existing test files for the changed modules:\n\n${sections.join("\n\n")}`
+}
+
+const selectAgents = parseAgentSelection(process.argv.slice(2))
+const wantsCheck = (check: string): boolean => selectAgents.some((agent) => agent.check === check)
+const contexts = {
+  readme: wantsCheck("documentation") ? readOptionalFile("README.md") : undefined,
+  dependencyReport: wantsCheck("security") ? dependencyReport() : undefined,
+  existingTests: wantsCheck("test-coverage") ? existingTestsContext() : undefined,
+}
+
+const buildPrompt = (agent: ReviewAgent): string => {
+  const sections = [basePrompt]
+  if (agent.check === "documentation") {
+    sections.push(
+      contexts.readme === undefined
+        ? "Current README.md: the repository has no README.md."
+        : `Current README.md after the change:\n\n${markdownFence("markdown", truncate(contexts.readme, MAX_CONTEXT_CHARS))}`,
+    )
+  }
+  if (agent.check === "security") {
+    sections.push(
+      contexts.dependencyReport === undefined
+        ? "Dependency report: not available (npm outdated --json could not run)."
+        : `Dependency report (npm outdated --json):\n\n${markdownFence("json", contexts.dependencyReport)}`,
+    )
+  }
+  if (agent.check === "test-coverage") {
+    sections.push(
+      contexts.existingTests ?? "Existing test files for the changed modules: none found.",
+    )
+  }
+  return sections.join("\n\n")
+}
 
 type ReviewFinding = {
   file: string
@@ -155,30 +260,16 @@ const parseReview = (text: string): ReviewResult => {
   }
 }
 
-let review: ReviewResult
-try {
-  review = parseReview(raw)
-} catch (error) {
-  console.error("Agent reply was not valid JSON:")
-  console.error(raw)
-  const summaryPath = envValue("GITHUB_STEP_SUMMARY")
-  if (summaryPath !== undefined) {
-    appendFileSync(
-      summaryPath,
-      `## PR review: clarity\n\nAgent reply was not valid JSON:\n\n\`\`\`\n${raw}\n\`\`\`\n`,
-    )
-  }
-  throw error
-}
-
-const formatComment = ({ passed, findings }: ReviewResult): string => {
-  const lines = [COMMENT_MARKER, "## PR review: clarity", ""]
+const formatComment = (agent: ReviewAgent, { passed, findings }: ReviewResult): string => {
+  const lines = [`<!-- opengeni-pr-review:${agent.check} -->`, `## PR review: ${agent.label}`, ""]
   if (passed) {
-    lines.push("No clarity findings.")
+    lines.push(`No ${agent.label} findings.`)
   } else if (findings.length === 0) {
-    lines.push("The agent reported a clarity failure without details.")
+    lines.push(`The agent reported a ${agent.label} failure without details.`)
   } else {
-    lines.push(`Found ${findings.length} clarity finding${findings.length === 1 ? "" : "s"}:`)
+    lines.push(
+      `Found ${findings.length} ${agent.label} finding${findings.length === 1 ? "" : "s"}:`,
+    )
     for (const [index, finding] of findings.entries()) {
       lines.push(
         "",
@@ -193,13 +284,9 @@ const formatComment = ({ passed, findings }: ReviewResult): string => {
   return `${lines.join("\n")}\n`
 }
 
-const comment = formatComment(review)
-
-console.log(JSON.stringify({ ...review, sessionId: reply.sessionId }, null, 2))
-
-const summaryPath = envValue("GITHUB_STEP_SUMMARY")
-if (summaryPath !== undefined) {
-  appendFileSync(summaryPath, `${comment}\n`)
+const appendSummary = (markdown: string): void => {
+  const summaryPath = envValue("GITHUB_STEP_SUMMARY")
+  if (summaryPath !== undefined) appendFileSync(summaryPath, `${markdown}\n`)
 }
 
 type ReviewComment = {
@@ -208,21 +295,24 @@ type ReviewComment = {
   user: { login: string }
 }
 
-const isReviewComment = (candidate: unknown): candidate is ReviewComment =>
-  isRecord(candidate) &&
-  typeof candidate.body === "string" &&
-  candidate.body.includes(COMMENT_MARKER) &&
-  isRecord(candidate.user) &&
-  candidate.user.login === "github-actions[bot]"
+const isReviewComment = (marker: string) => {
+  return (candidate: unknown): candidate is ReviewComment =>
+    isRecord(candidate) &&
+    typeof candidate.body === "string" &&
+    candidate.body.includes(marker) &&
+    isRecord(candidate.user) &&
+    candidate.user.login === "github-actions[bot]"
+}
 
-const token = envValue("GITHUB_TOKEN")
-if (token !== undefined) {
+const upsertComment = async (marker: string, comment: string): Promise<void> => {
+  const token = envValue("GITHUB_TOKEN")
+  if (token === undefined) return
   const headers = {
     authorization: `Bearer ${token}`,
     accept: "application/vnd.github+json",
     "content-type": "application/json",
     "x-github-api-version": "2022-11-28",
-    "user-agent": "codefreezefi-registration-pr-review",
+    "user-agent": "codefreezefi-opengeni-pr-review",
   }
   const issueCommentsUrl = `https://api.github.com/repos/${repository}/issues/${number}/comments`
   const commentUpdateUrl = `https://api.github.com/repos/${repository}/issues/comments`
@@ -232,7 +322,7 @@ if (token !== undefined) {
       throw new Error(`listing comments failed with HTTP ${listResponse.status}`)
     }
     const comments = parseJson(await listResponse.text(), "GitHub comments response")
-    const existing = Array.isArray(comments) ? comments.find(isReviewComment) : undefined
+    const existing = Array.isArray(comments) ? comments.find(isReviewComment(marker)) : undefined
     const response =
       existing === undefined
         ? await fetch(issueCommentsUrl, {
@@ -255,4 +345,80 @@ if (token !== undefined) {
   }
 }
 
-process.exitCode = review.passed ? 0 : 1
+const apiKey = requiredEnv("OPENGENI_API_KEY")
+const workspaceId = requiredEnv("OPENGENI_WORKSPACE_ID")
+const baseUrl = envValue("OPENGENI_API_BASE_URL")
+
+const og = new OpenGeni({
+  apiKey,
+  ...(baseUrl === undefined ? {} : { baseUrl }),
+  source: "opengeni-pr-review",
+})
+
+const settled = await Promise.allSettled(
+  selectAgents.map(async (agent) => {
+    const chat = await og.chat({
+      workspaceId,
+      conversation: `${agent.key}:${repository}:${number}:${headSha}`,
+      create: {
+        agent: agent.key,
+        unattended: true,
+        sandboxBackend: "none",
+        agentOverrides: "reject",
+        metadata: {
+          repository,
+          pullRequest: number,
+          headSha,
+          check: agent.check,
+        },
+      },
+    })
+    const reply = await chat.send(buildPrompt(agent))
+    return { agent, reply, raw: reply.text.trim() }
+  }),
+)
+
+type FailedResult = { failed: boolean }
+const failedResults: FailedResult[] = []
+
+for (const [index, outcome] of settled.entries()) {
+  const agent = selectAgents[index]
+  if (outcome.status === "rejected") {
+    failedResults.push({ failed: true })
+    console.error(`[${agent.check}] Agent run failed:`)
+    console.error(outcome.reason)
+    appendSummary(
+      `## PR review: ${agent.label}\n\nAgent run failed:\n\n${markdownFence("", String(outcome.reason))}\n`,
+    )
+    continue
+  }
+
+  const { reply, raw } = outcome.value
+  let review: ReviewResult
+  try {
+    review = parseReview(raw)
+  } catch (error) {
+    failedResults.push({ failed: true })
+    console.error(`[${agent.check}] Agent reply was not valid JSON:`)
+    console.error(raw)
+    appendSummary(
+      `## PR review: ${agent.label}\n\nAgent reply was not valid JSON:\n\n${markdownFence("", raw)}\n`,
+    )
+    console.error(error)
+    continue
+  }
+
+  console.log(
+    JSON.stringify(
+      { check: agent.check, agent: agent.key, ...review, sessionId: reply.sessionId },
+      null,
+      2,
+    ),
+  )
+  const markdown = formatComment(agent, review)
+  appendSummary(markdown)
+  await upsertComment(`<!-- opengeni-pr-review:${agent.check} -->`, markdown)
+  if (!review.passed) failedResults.push({ failed: true })
+}
+
+process.exitCode = failedResults.length > 0 ? 1 : 0

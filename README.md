@@ -53,15 +53,32 @@ The token is printed once. Store it as `OPENGENI_API_KEY`.
 
 The PR review runner (`src/pr-review.ts`) is published as the
 `@codefreezefi/opengeni-agents` package on GitHub Packages. It provides the
-`opengeni-pr-review` command, which runs the `pr-review-clarity` agent against
-the pull request in `GITHUB_EVENT_PATH`, writes the result to the step summary,
-and posts or updates a PR comment.
+`opengeni-pr-review` command, which runs the PR review agents against the pull
+request in `GITHUB_EVENT_PATH`, writes results to the step summary, and posts
+or updates one PR comment per check.
+
+By default the command runs all four checks:
+
+- `pr-review-clarity` (`clarity`)
+- `pr-review-documentation` (`documentation`) — also receives the current
+  `README.md`
+- `pr-review-security` (`security`) — also receives the `npm outdated --json`
+  dependency report when the repository has a `package.json`
+- `pr-review-test-coverage` (`test-coverage`) — also receives relevant existing
+  test files for the changed modules
 
 Use it from another repository:
 
 ```sh
-npm install --save-exact @codefreezefi/opengeni-agents@0.1.0
+npm install --save-exact @codefreezefi/opengeni-agents@0.2.0
 npx opengeni-pr-review
+```
+
+Select specific checks by naming agents or checks as arguments:
+
+```sh
+npx opengeni-pr-review clarity security
+npx opengeni-pr-review --agents=documentation,test-coverage
 ```
 
 The consuming repository needs an `.npmrc` with the GitHub Packages scope and
@@ -89,8 +106,8 @@ push a matching `v*` tag. The `Publish npm package` workflow publishes the
 package to GitHub Packages:
 
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 The workflow can also be started manually from the Actions tab.
