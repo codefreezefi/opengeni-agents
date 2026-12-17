@@ -1,11 +1,26 @@
 {
   "name": "@codefreezefi/opengeni-agents",
-  "version": "0.0.0-development",
-  "description": "Opengeni.ai agent definitions for the Codefreeze.fi GitHub organization",
+  "version": "0.1.0",
+  "description": "Opengeni.ai agent definitions and PR review runner for the Codefreeze.fi GitHub organization",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/codefreezefi/opengeni-agents.git"
+  },
+  "bin": {
+    "opengeni-pr-review": "./dist/pr-review.js"
+  },
+  "files": [
+    "dist"
+  ],
   "type": "module",
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "scripts": {
     "prepare": "husky",
+    "build": "tsc -p tsconfig.build.json",
+    "prepublishOnly": "npm run build",
     "typecheck": "tsc",
     "lint": "oxlint .",
     "format": "oxfmt --write .",

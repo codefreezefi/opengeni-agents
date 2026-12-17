@@ -1,0 +1,51 @@
+name: Publish npm package
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ">=26.15.0 <27.0.0"
+          cache: npm
+          registry-url: https://npm.pkg.github.com
+          scope: "@codefreezefi"
+
+      - name: Install NPM version specified in package.json
+        uses: ./.github/actions/install-npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit
+
+      - name: Validate agent files
+        run: npm run agents:validate
+
+      - name: Compile TypeScript
+        run: npm run typecheck
+
+      - name: Check source code with oxlint
+        run: npm run lint
+
+      - name: Check if source code is properly formatted
+        run: npm run format:check
+
+      - name: Build package
+        run: npm run build
+
+      - name: Publish to GitHub Packages
+        run: npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

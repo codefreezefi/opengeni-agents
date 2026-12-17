@@ -49,6 +49,52 @@ node .opengeni/create-api-key.ts
 
 The token is printed once. Store it as `OPENGENI_API_KEY`.
 
+## PR review package
+
+The PR review runner (`src/pr-review.ts`) is published as the
+`@codefreezefi/opengeni-agents` package on GitHub Packages. It provides the
+`opengeni-pr-review` command, which runs the `pr-review-clarity` agent against
+the pull request in `GITHUB_EVENT_PATH`, writes the result to the step summary,
+and posts or updates a PR comment.
+
+Use it from another repository:
+
+```sh
+npm install --save-exact @codefreezefi/opengeni-agents@0.1.0
+npx opengeni-pr-review
+```
+
+The consuming repository needs an `.npmrc` with the GitHub Packages scope and
+must authenticate with a token that has `read:packages`:
+
+```ini
+@codefreezefi:registry=https://npm.pkg.github.com
+```
+
+```sh
+export NODE_AUTH_TOKEN=... # GitHub token with read:packages
+npm ci
+```
+
+In GitHub Actions, configure `actions/setup-node` with
+`registry-url: https://npm.pkg.github.com`, `scope: "@codefreezefi"` and pass
+`NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}` to `npm ci`.
+
+The command needs `OPENGENI_API_KEY` (an organization API key with
+`workspace:read`, `agents:read`, `sessions:create`, `sessions:read`,
+`sessions:control` and `stream:view`) and `OPENGENI_WORKSPACE_ID`.
+
+To publish a new version, update `version` in `package.json`, commit it, and
+push a matching `v*` tag. The `Publish npm package` workflow publishes the
+package to GitHub Packages:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The workflow can also be started manually from the Actions tab.
+
 ## Commands
 
 ```sh

@@ -14,5 +14,5 @@
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true
   },
-  "include": [".opengeni/*.ts"]
+  "include": [".opengeni/*.ts", "src/**/*.ts"]
 }

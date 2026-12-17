@@ -42,6 +42,9 @@ jobs:
       - name: Compile TypeScript
         run: npm run typecheck
 
+      - name: Build package
+        run: npm run build
+
       - name: Check source code with oxlint
         run: npm run lint
 
