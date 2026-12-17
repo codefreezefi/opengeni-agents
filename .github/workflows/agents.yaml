@@ -1,0 +1,79 @@
+name: Agents
+
+on:
+  push:
+    branches:
+      - saga
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Show what would change without saving
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  OPENGENI_ORGANIZATION_ID: ${{ vars.OPENGENI_ORGANIZATION_ID }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ">=26.15.0 <27.0.0"
+          cache: npm
+
+      - name: Install NPM version specified in package.json
+        uses: ./.github/actions/install-npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit
+
+      - name: Validate agent files
+        run: npm run agents:validate
+
+      - name: Compile TypeScript
+        run: npm run typecheck
+
+      - name: Check source code with oxlint
+        run: npm run lint
+
+      - name: Check if source code is properly formatted
+        run: npm run format:check
+
+  deploy:
+    needs: check
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ">=26.15.0 <27.0.0"
+          cache: npm
+
+      - name: Install NPM version specified in package.json
+        uses: ./.github/actions/install-npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit
+
+      - name: Deploy agents
+        env:
+          OPENGENI_API_KEY: ${{ secrets.OPENGENI_API_KEY }}
+          DRY_RUN: ${{ inputs['dry-run'] || 'false' }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            npm run agents:dry-run
+          else
+            npm run agents:deploy:publish
+          fi

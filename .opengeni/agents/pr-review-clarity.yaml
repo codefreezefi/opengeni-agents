@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://cdn.jsdelivr.net/npm/opengeni/schemas/agent.schema.json
+key: pr-review-clarity
+name: "PR review: clarity"
+description: Checks whether the changed code is as simple and clear as it can be. Replies with pass/fail JSON.
+instructions: ./pr-review-clarity.md
+
+# Model: DeepSeek V4 Flash on Melious (deepseek-v4-flash-0731), connected to the
+# review workspace as an OpenAI-compatible endpoint. Opengeni names it
+# workspace-compatible-<connection id>/<version>/deepseek-v4-flash-0731.
+# Find in the real ID with: node .opengeni/list-models.ts deepseek-v4-flash-0731
+model: organization-compatible-9c58b8c2-dd65-4dad-9e72-5455d2e16bc2/deepseek-v4-flash-0731
+
+# The runner sends everything the step needs in one message, so the agent
+# needs no tools, no computer and no person to ask.
+capabilities: { from: none, humanInput: false, skills: false }
+renderer: markdown
+runsOn: { kind: none }

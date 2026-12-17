@@ -1,0 +1,12 @@
+fnm use --resolve-engines
+
+# Codefreeze organization in Opengeni.
+export OPENGENI_ORGANIZATION_ID=2d3434b2-aac7-4219-a193-ace7392d79da
+export OPENGENI_WORKSPACE_ID=
+
+# Organization API key with workspace:read, agents:read and agents:manage.
+# Create one with: node .opengeni/create-api-key.ts
+export OPENGENI_API_KEY=
+
+# Organization admin API key, only needed to create other organization API keys.
+export OPENGENI_ADMIN_API_KEY=

@@ -1,0 +1,48 @@
+{
+  "name": "@codefreezefi/opengeni-agents",
+  "version": "0.0.0-development",
+  "description": "Opengeni.ai agent definitions for the Codefreeze.fi GitHub organization",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "prepare": "husky",
+    "typecheck": "tsc",
+    "lint": "oxlint .",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "agents:validate": "node .opengeni/validate-agents.ts",
+    "agents:dry-run": "opengeni agents deploy .opengeni/agents --dry-run",
+    "agents:deploy": "opengeni agents deploy .opengeni/agents",
+    "agents:deploy:publish": "opengeni agents deploy .opengeni/agents --publish",
+    "agents:export": "opengeni agents export --out .opengeni/agents"
+  },
+  "dependencies": {
+    "@bifravst/from-env": "4.0.1",
+    "@opengeni/sdk": "6.48.0"
+  },
+  "devDependencies": {
+    "@coderbyheart/oxlint-config": "1.0.1",
+    "@commitlint/config-conventional": "21.3.0",
+    "@types/node": "26.6.12",
+    "commitlint": "21.3.0",
+    "husky": "9.1.7",
+    "lint-staged": "17.7.0",
+    "opengeni": "6.48.0",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "typescript": "7.1.2"
+  },
+  "lint-staged": {
+    "*.{ts,tsx}": [
+      "oxfmt --write",
+      "oxlint --fix"
+    ],
+    "*.{md,json,yaml,yml,html}": [
+      "oxfmt --write"
+    ]
+  },
+  "engines": {
+    "node": ">=26.15.0 <27.0.0",
+    "npm": ">=12.2.3 <13.0.0"
+  }
+}
