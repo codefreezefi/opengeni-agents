@@ -1,6 +1,6 @@
 {
   "name": "@codefreezefi/opengeni-agents",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Opengeni.ai agent definitions and PR review runner for the Codefreeze.fi GitHub organization",
   "license": "MIT",
   "repository": {
@@ -8,6 +8,7 @@
     "url": "git+https://github.com/codefreezefi/opengeni-agents.git"
   },
   "bin": {
+    "opengeni-pr-improve": "./dist/pr-improve.js",
     "opengeni-pr-review": "./dist/pr-review.js"
   },
   "files": [

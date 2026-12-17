@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://cdn.jsdelivr.net/npm/opengeni/schemas/agent.schema.json
+key: pr-review-improvement
+name: "PR review: improvement"
+description: Fixes the findings reported by the PR review agents. Replies with full-file replacement JSON.
+instructions: ./pr-review-improvement.md
+
+# Model: GLM 5.3 Flash on Opengeni.
+model: glm-5.3-flash
+reasoningEffort: high
+
+# The runner sends the findings, the diff and the full contents of the relevant
+# files in one message, so the agent needs no tools, no computer and no person
+# to ask.
+capabilities: { from: none, humanInput: false, skills: false }
+renderer: markdown
+runsOn: { kind: none }

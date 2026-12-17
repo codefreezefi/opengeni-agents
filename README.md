@@ -70,7 +70,7 @@ By default the command runs all four checks:
 Use it from another repository:
 
 ```sh
-npm install --save-exact @codefreezefi/opengeni-agents@0.2.0
+npm install --save-exact @codefreezefi/opengeni-agents@0.3.0
 npx opengeni-pr-review
 ```
 
@@ -97,6 +97,22 @@ In GitHub Actions, configure `actions/setup-node` with
 `registry-url: https://npm.pkg.github.com`, `scope: "@codefreezefi"` and pass
 `NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}` to `npm ci`.
 
+### PR improvement
+
+The package also provides `opengeni-pr-improve`. It reads the PR review comments,
+runs the `pr-review-improvement` agent (GLM 5.3 Flash), applies the returned
+full-file changes, commits them with the `[opengeni-improvement]` marker, and
+pushes the commit to the pull request branch. The runner stops after three
+improvement commits on a pull request, so review and improvement cannot loop
+forever.
+
+```sh
+npx opengeni-pr-improve
+```
+
+The command needs the same Opengeni environment variables plus `GITHUB_TOKEN`
+and `PR_NUMBER`. The checked-out commit must match the pull request head.
+
 The command needs `OPENGENI_API_KEY` (an organization API key with
 `workspace:read`, `agents:read`, `sessions:create`, `sessions:read`,
 `sessions:control` and `stream:view`) and `OPENGENI_WORKSPACE_ID`.
@@ -106,8 +122,8 @@ push a matching `v*` tag. The `Publish npm package` workflow publishes the
 package to GitHub Packages:
 
 ```sh
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 The workflow can also be started manually from the Actions tab.
