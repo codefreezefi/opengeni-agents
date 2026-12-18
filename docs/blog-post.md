@@ -1,93 +1,108 @@
-# Four review agents and one improvement bot
+# A simple software factory with OpenGeni and Melious on GitHub Actions
 
-The final setup gives every pull request four independent review checks and one optional improvement bot:
+The final system is deliberately small:
+
+- GitHub Actions owns the workflow.
+- OpenGeni owns the agents.
+- Melious hosts the models.
+- A private GitHub App named `codefreeze-geni` owns the bot identity.
+
+Together they produce four independent review checks and one optional improvement pass on every pull request.
+
+## What the factory builds
+
+Every pull request starts with four Opengeni review agents:
 
 - `clarity`
 - `documentation`
 - `security`
 - `test-coverage`
-- `@codefreeze-geni` on demand
 
-The first four checks are Opengeni agents that live in
-[`codefreezefi/opengeni-agents`](https://github.com/codefreezefi/opengeni-agents/tree/saga/.opengeni/agents).
-The fifth is a separate Opengeni improvement agent, driven by a [`codefreeze-geni` GitHub App](https://github.com/codefreezefi/opengeni-agents/blob/saga/README.md#create-the-codefreeze-geni-github-app)
-that pushes commits to the pull request branch without using a personal account.
+Each one reports a dedicated GitHub check. A pull request does not pass or fail as one anonymous blob; it fails on the specific check that needs attention and stays green on the ones that do not.
 
-## How the pieces fit together
+If a review fails, OpenGeni also runs a fifth agent, `pr-review-improvement`, with the review comments, the pull request description, the diff, and the affected files. That agent asks Melious-hosted GLM 5.3 Flash for the smallest set of changes that addresses the findings, and the runner turns those changes into one commit per finding.
 
-- `src/pr-review.ts` runs one or more review agents and reports their JSON verdicts:
-  [runner](https://github.com/codefreezefi/opengeni-agents/blob/saga/src/pr-review.ts)
-- `src/pr-improve.ts` reads the review comments, builds a context prompt, asks the improvement agent for fixes, and creates one commit per finding:
-  [runner](https://github.com/codefreezefi/opengeni-agents/blob/saga/src/pr-improve.ts)
-- `pr-review.yaml` runs each review agent as its own GitHub Actions check:
-  [workflow](https://github.com/codefreezefi/registration/blob/saga/.github/workflows/pr-review.yaml)
-- `pr-improvement.yaml` runs the improvement agent after a failed review:
-  [workflow](https://github.com/codefreezefi/registration/blob/saga/.github/workflows/pr-improvement.yaml)
-- `geni-command.yaml` handles the `@codefreeze-geni` comment command:
-  [workflow](https://github.com/codefreezefi/registration/blob/saga/.github/workflows/geni-command.yaml)
-- `create-geni-token/action.yml` creates the GitHub App installation token:
-  [action](https://github.com/codefreezefi/registration/blob/saga/.github/actions/create-geni-token/action.yml)
-- `geni-improve/action.yml` wires the runner into the workflow:
-  [action](https://github.com/codefreezefi/registration/blob/saga/.github/actions/geni-improve/action.yml)
+## Where the pieces live
 
-## What the checks do
+The agent definitions and the two runners live in `codefreezefi/opengeni-agents`:
 
-`pr-review.yaml` runs each agent separately. Each agent gets only the context it needs:
+- [`src/pr-review.ts`](https://github.com/codefreezefi/opengeni-agents/blob/saga/src/pr-review.ts)
+- [`src/pr-improve.ts`](https://github.com/codefreezefi/opengeni-agents/blob/saga/src/pr-improve.ts)
+- [`.opengeni/agents`](https://github.com/codefreezefi/opengeni-agents/tree/saga/.opengeni/agents)
 
-- the pull request description and diff
-- the files it should read
-- the dependency report for security
-- relevant existing tests for test coverage
+The GitHub Actions glue lives in `codefreezefi/registration`:
 
-GitHub then reports one check per agent. A pull request does not pass or fail as one monolithic result; it fails on the checks that need attention and remains green on the ones that do not.
+- [`pr-review.yaml`](https://github.com/codefreezefi/registration/blob/saga/.github/workflows/pr-review.yaml)
+- [`pr-improvement.yaml`](https://github.com/codefreezefi/registration/blob/saga/.github/workflows/pr-improvement.yaml)
+- [`geni-command.yaml`](https://github.com/codefreezefi/registration/blob/saga/.github/workflows/geni-command.yaml)
+- [`create-geni-token`](https://github.com/codefreezefi/registration/blob/saga/.github/actions/create-geni-token/action.yml)
+- [`geni-improve`](https://github.com/codefreezefi/registration/blob/saga/.github/actions/geni-improve/action.yml)
 
-## What the improvement agent does
+The package itself is [`@codefreezefi/opengeni-agents`](https://github.com/orgs/codefreezefi/packages/npm/package/opengeni-agents), published to GitHub Packages.
 
-When a review fails, `pr-improvement.yaml` runs the improvement agent. It reads the failed review comments, the PR description, the diff, and the affected files, then asks the Opengeni improvement agent for fixes:
+## How the review step works
 
-1. Collect the review comments and the files they mention.
-2. Build one prompt per improvement run.
-3. Ask the Opengeni agent for file replacements.
-4. Commit each fix separately.
-5. Push the commits with the GitHub App token.
-6. Trigger a new review run if needed.
+The workflow runs each review agent separately. A pull request gets four GitHub checks, not one combined verdict. This is where OpenGeni and Melious divide the work:
 
-The workflow limits automatic improvements to three attempts per pull request. A comment can request another run explicitly:
+- OpenGeni formats the prompts and turns each agent’s reply into structured JSON.
+- Melious provides the model behind each agent.
+- GitHub Actions posts the results as native checks.
 
-```text
-@codefreeze-geni address the PR comments
-```
+Because the contract is plain JSON, the `src/pr-review.ts` runner can create the same checks every time and the agent YAML files remain ordinary, reviewable source code.
 
-The text after the mention is passed directly to the agent, so the instruction can be arbitrary:
+## How the improvement step works
+
+When a review fails, `pr-improvement.yaml` runs the improvement agent. The relevant inputs are already on the pull request:
+
+- the failed agent comments
+- the changed files
+- the current file contents
+- the open review findings
+- the PR title and description
+
+The improvement agent then returns one fix per finding. The runner turns each fix into its own commit, so the history stays inspectable and a bad fix can be reverted in isolation.
+
+The automatic loop is capped at three improvement attempts. The command workflow exposes an explicit fourth path:
 
 ```text
 @codefreeze-geni focus only on the tests
 ```
 
-## Why the bot is useful
+The words after the mention are passed directly to the improvement agent. Unlike a shell command, the instruction is interpreter-agnostic; like a shell command, it is still bounded by the workflow and the repository.
 
-The workflow is not “AI writes code and we all look the other way.” The interesting part is that the agent is one part of the loop:
+## The bot identity
 
-- Opengeni owns the model and the workspace.
-- The runner owns the prompt, commit messages, and limits.
-- GitHub owns the permissions, status checks, and pull request metadata.
-- The `codefreeze-geni` App owns the bot identity.
+A private GitHub App named `codefreeze-geni` signs the commits and commands the workflow. Its credentials live as organization-level Actions secrets, and the token is created by
+[`create-geni-token`](https://github.com/codefreezefi/registration/blob/saga/.github/actions/create-geni-token/action.yml)
+in the same job that consumes it. The App token is short-lived, scoped to the repository, and never persisted across jobs.
 
-That division keeps the setup auditable. The agent never sees a long-lived personal token, the runner never sends arbitrary commits straight to the default branch, and GitHub Actions still records exactly what happened.
+The bot account is not a personal access token and not a user-owned credential. It is an App with its own permissions and its own identity, so the workflow’s writes are auditable as machine actions rather than as some particular person.
 
-## Where the code lives
+## Why this is a factory
 
-All of the moving parts are in two repositories:
+The setup is a factory because each stage is explicit and reviewable:
 
-- Agent definitions and runner:
-  [`codefreezefi/opengeni-agents`](https://github.com/codefreezefi/opengeni-agents/tree/saga)
-- Workflow glue and GitHub Actions metadata:
-  [`codefreezefi/registration`](https://github.com/codefreezefi/registration/tree/saga)
+1. OpenGeni defines the agents.
+2. Melious runs the models.
+3. GitHub Actions wires the checkpoints into the pull request lifecycle.
+4. The bot turns accepted agent output into commits.
+5. The repository keeps the whole process in plain, linkable source files.
 
-The package is published as
-[`@codefreezefi/opengeni-agents`](https://github.com/orgs/codefreezefi/packages/npm/package/opengeni-agents).
-The review and improvement workflows install that package directly from GitHub Packages, so the same code can run in multiple repositories without duplicating the agent code.
+No single component hides the others. The agent definitions are YAML, the runners are TypeScript, the workflow is ordinary GitHub Actions markup, and the model hosting is isolated behind OpenGeni’s API. That separation is what keeps the factory simple.
 
-## Final shape
+## Source code
 
-One repository defines the agents and the review logic. Another repository defines how they plug into GitHub Actions. The bot is a private GitHub App, the checks are explicit, and the agent code is still ordinary TypeScript. That is the whole architecture.
+The full implementation lives in two repositories:
+
+- Agents and runners:
+  [`codefreezefi/opengeni-agents`](https://github.com/codefreezefi/opengeni-agents)
+- Workflows and GitHub Actions glue:
+  [`codefreezefi/registration`](https://github.com/codefreezefi/registration)
+
+If you want to see how the pieces are connected, start with
+[`src/pr-review.ts`](https://github.com/codefreezefi/opengeni-agents/blob/saga/src/pr-review.ts)
+and
+[`src/pr-improve.ts`](https://github.com/codefreezefi/opengeni-agents/blob/saga/src/pr-improve.ts),
+then follow the workflow files in `registration`.
+
+The result is not a large platform. It is a small, explicit system with four review agents, one improvement agent, and one GitHub Actions workflow that keeps them from becoming magic.
