@@ -150,7 +150,16 @@ required.
    - `pull_requests`: read and write
    - `workflows`: read and write if the app may change workflow files
 
-5. Install the app on every repository that uses the improvement agent.
+5. Install the app:
+
+   1. Open the organization’s Developer settings page, then open **GitHub
+      Apps**, and select `codefreeze-geni`.
+   2. Choose **Install App**.
+   3. Select **All repositories**, or select only the repositories that use the
+      improvement agent.
+   4. Choose **Install**. An organization owner may need to approve the
+      installation.
+
 6. On the app page, copy the **Client ID** and generate and download a private key.
 7. Store the credentials as organization-level Actions configuration:
 
