@@ -92,15 +92,28 @@ const githubRequest = async (
 type ReviewComment = {
   id: number
   body: string
-  user: { login: string }
+  user: { login: string; type: string }
 }
 
-const isBotComment = (candidate: unknown): candidate is ReviewComment =>
+const isBotCommentBy = (
+  candidate: unknown,
+  allowedLogins: readonly string[],
+): candidate is ReviewComment =>
   isRecord(candidate) &&
   typeof candidate.id === "number" &&
   typeof candidate.body === "string" &&
   isRecord(candidate.user) &&
-  candidate.user.login === "github-actions[bot]"
+  candidate.user.type === "Bot" &&
+  typeof candidate.user.login === "string" &&
+  allowedLogins.includes(candidate.user.login)
+
+const committerLogin = envValue("OPENGENI_COMMITTER_NAME") ?? "codefreeze-geni[bot]"
+
+const isReviewBotComment = (candidate: unknown): candidate is ReviewComment =>
+  isBotCommentBy(candidate, ["github-actions[bot]"])
+
+const isImprovementBotComment = (candidate: unknown): candidate is ReviewComment =>
+  isBotCommentBy(candidate, ["github-actions[bot]", committerLogin])
 
 const eventPath = envValue("GITHUB_EVENT_PATH")
 const event =
@@ -199,7 +212,7 @@ const upsertImprovementComment = async (comment: string): Promise<void> => {
   const comments = await githubRequest(`${commentsPath}?per_page=100`)
   const existing = Array.isArray(comments)
     ? comments
-        .filter(isBotComment)
+        .filter(isImprovementBotComment)
         .find((candidate) => candidate.body.includes(IMPROVEMENT_COMMENT_MARKER))
     : undefined
   if (existing === undefined) {
@@ -297,7 +310,7 @@ const rawComments = await githubRequest(
 )
 const reviewComments = Array.isArray(rawComments)
   ? rawComments
-      .filter(isBotComment)
+      .filter(isReviewBotComment)
       .map((candidate) => candidate.body)
       .filter((body) => body.includes(REVIEW_COMMENT_MARKER))
   : []
