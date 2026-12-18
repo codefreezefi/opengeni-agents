@@ -117,18 +117,6 @@ const eventWorkflowPr =
     ? eventWorkflowRun.pull_requests[0]
     : undefined
 
-const numberFromEnv = envValue("PR_NUMBER")
-const number =
-  numberFromEnv !== undefined
-    ? Number(numberFromEnv)
-    : eventPullRequest !== undefined && typeof eventPullRequest.number === "number"
-      ? eventPullRequest.number
-      : eventWorkflowPr !== undefined && typeof eventWorkflowPr.number === "number"
-        ? eventWorkflowPr.number
-        : undefined
-if (number === undefined || !Number.isInteger(number) || number <= 0) {
-  throw new Error("PR_NUMBER must name a pull request number")
-}
 const repository =
   envValue("GITHUB_REPOSITORY") ??
   (isRecord(event) && isRecord(event.repository)
@@ -136,6 +124,67 @@ const repository =
     : undefined)
 if (repository === undefined) throw new Error("GITHUB_REPOSITORY is required")
 requiredEnv("GITHUB_TOKEN")
+
+const conclusion =
+  envValue("CONCLUSION") ??
+  (eventWorkflowRun === undefined ? undefined : stringValue(eventWorkflowRun.conclusion))
+if (conclusion !== undefined && conclusion !== "failure") {
+  console.log(`PR review run concluded with ${conclusion}; skipping improvement.`)
+  appendSummary(`## PR improvement\n\nSkipped: the PR review run concluded with ${conclusion}.\n`)
+  process.exit(0)
+}
+
+const parsePullNumber = (value: unknown): number | undefined => {
+  if (typeof value === "number" && Number.isInteger(value) && value > 0) return value
+  if (typeof value === "string" && /^\d+$/u.test(value.trim())) {
+    const parsed = Number(value.trim())
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
+  }
+  return undefined
+}
+
+const resolveOpenPullNumber = async (): Promise<number | undefined> => {
+  const fromEnv = parsePullNumber(envValue("PR_NUMBER"))
+  if (fromEnv !== undefined) return fromEnv
+  const fromEvent =
+    parsePullNumber(eventPullRequest?.number) ?? parsePullNumber(eventWorkflowPr?.number)
+  if (fromEvent !== undefined) return fromEvent
+  const headSha =
+    envValue("HEAD_SHA") ??
+    (eventWorkflowRun === undefined ? undefined : stringValue(eventWorkflowRun.head_sha))
+  if (headSha !== undefined) {
+    const pulls = await githubRequest(`/repos/${repository}/commits/${headSha}/pulls`)
+    if (!Array.isArray(pulls)) return undefined
+    const openPull = pulls.find(
+      (candidate) =>
+        isRecord(candidate) &&
+        stringValue(candidate.state) === "open" &&
+        parsePullNumber(candidate.number) !== undefined,
+    )
+    return isRecord(openPull) ? parsePullNumber(openPull.number) : undefined
+  }
+  const headBranch =
+    envValue("HEAD_BRANCH") ??
+    (eventWorkflowRun === undefined ? undefined : stringValue(eventWorkflowRun.head_branch))
+  if (headBranch === undefined) return undefined
+  const owner = repository.split("/")[0]
+  if (owner === undefined) return undefined
+  const pulls = await githubRequest(
+    `/repos/${repository}/pulls?state=open&head=${encodeURIComponent(`${owner}:${headBranch}`)}`,
+  )
+  if (!Array.isArray(pulls)) return undefined
+  const openPull = pulls.find(
+    (candidate) => isRecord(candidate) && parsePullNumber(candidate.number) !== undefined,
+  )
+  return isRecord(openPull) ? parsePullNumber(openPull.number) : undefined
+}
+
+const number = await resolveOpenPullNumber()
+if (number === undefined) {
+  console.log("No open pull request found for this workflow run; skipping improvement.")
+  appendSummary("## PR improvement\n\nSkipped: no open pull request matches this workflow run.\n")
+  process.exit(0)
+}
 
 const upsertImprovementComment = async (comment: string): Promise<void> => {
   const commentsPath = `/repos/${repository}/issues/${number}/comments`
@@ -157,6 +206,11 @@ const upsertImprovementComment = async (comment: string): Promise<void> => {
 
 const pullRequest = await githubRequest(`/repos/${repository}/pulls/${number}`)
 if (!isRecord(pullRequest)) throw new Error("Pull request response is not an object")
+if (stringValue(pullRequest.state) !== "open") {
+  console.log("Pull request is not open; skipping improvement.")
+  appendSummary("## PR improvement\n\nSkipped: the pull request is not open.\n")
+  process.exit(0)
+}
 const head = isRecord(pullRequest.head) ? pullRequest.head : {}
 const base = isRecord(pullRequest.base) ? pullRequest.base : {}
 const headRef = stringValue(head.ref)
@@ -178,7 +232,13 @@ if (headRepository !== undefined && headRepository !== repository) {
 
 const currentHead = git(["rev-parse", "HEAD"])
 if (currentHead !== headSha) {
-  throw new Error(`Checked out commit ${currentHead} does not match pull request head ${headSha}`)
+  console.log(
+    `Checked out commit ${currentHead} does not match current pull request head ${headSha}; skipping stale improvement run.`,
+  )
+  appendSummary(
+    "## PR improvement\n\nSkipped: the workflow checked out a commit that is not the current pull request head.\n",
+  )
+  process.exit(0)
 }
 
 const baseRemoteRef = `origin/${baseRef}`
