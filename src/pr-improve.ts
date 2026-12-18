@@ -304,9 +304,11 @@ const reviewComments = Array.isArray(rawComments)
 const findingComments = reviewComments.filter(
   (body) => body.includes("Found ") || body.includes("The agent reported"),
 )
-if (findingComments.length === 0) {
-  console.log("No review findings found; nothing to improve.")
-  appendSummary("## PR improvement\n\nNo review findings found; nothing to improve.\n")
+if (findingComments.length === 0 && instruction === undefined) {
+  console.log("No review findings or user instruction found; nothing to improve.")
+  appendSummary(
+    "## PR improvement\n\nNo review findings or user instruction found; nothing to improve.\n",
+  )
   process.exit(0)
 }
 
