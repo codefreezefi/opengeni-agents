@@ -58,7 +58,7 @@ request in `GITHUB_EVENT_PATH`, writes results to the step summary, and posts
 or updates one PR comment per check. When a check reports no findings, it does
 not post a comment and removes the comment from a previous run, if any.
 
-By default the command runs all four checks:
+By default the command runs all five checks:
 
 - `pr-review-clarity` (`clarity`)
 - `pr-review-documentation` (`documentation`) — also receives the current
@@ -67,6 +67,14 @@ By default the command runs all four checks:
   dependency report when the repository has a `package.json`
 - `pr-review-test-coverage` (`test-coverage`) — also receives relevant existing
   test files for the changed modules
+- `pr-review-domain-rules` (`domain-rules`) — also receives the repository's
+  business and domain rules document, `docs/rules.md` by default or the file
+  set in the `RULES_DOCUMENT` environment variable. The rules are numbered,
+  grouped by topic, and written in the style of ASD-STE100 Simplified
+  Technical English, each with the source files that implement it. The check
+  fails when the change breaks or changes a documented rule without updating
+  it, introduces a new rule without adding it to the rules document in the
+  same PR, or adds rule text that does not follow the document style.
 
 Use it from another repository:
 
