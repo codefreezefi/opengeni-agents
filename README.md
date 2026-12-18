@@ -128,41 +128,45 @@ The command needs `OPENGENI_API_KEY` (an organization API key with
 `workspace:read`, `agents:read`, `sessions:create`, `sessions:read`,
 `sessions:control` and `stream:view`) and `OPENGENI_WORKSPACE_ID`.
 
-### GitHub App authentication
+### Create the `Geni` GitHub App
 
-The runner can push and read pull-request data as a GitHub App installation. A
-single app works for every repository in an organization, so the setup is not
-tied to a personal account and does not need a token for each repository.
+This GitHub App is the bot identity that pushes improvement commits and receives
+the `@geni` command. One app serves every repository in the organization, so
+bot actions are not tied to a personal account and no per-repository PAT is
+required.
 
-Create a private GitHub App for the organization with the name `Geni`. The app
-bot user becomes `geni[bot]` and is mentionable as `@geni[bot]` or `@geni`.
-Grant these permissions and install the app on every repository it must
-improve:
+1. Open the [GitHub App creation page](https://github.com/organizations/codefreezefi/settings/apps/new) as an organization owner.
+2. Set:
+   - **GitHub App name**: `Geni`
+   - **Homepage URL**: `https://github.com/codefreezefi/opengeni-agents`
+   - **This app belongs to**: `codefreezefi`
+3. Leave webhook fields empty. No application events are required.
+4. Grant these repository permissions:
 
-| Permission      | Access         |
-| --------------- | -------------- |
-| `contents`      | Read and write |
-| `issues`        | Read and write |
-| `metadata`      | Read-only      |
-| `packages`      | Read-only      |
-| `pull_requests` | Read and write |
-| `workflows`     | Read and write |
+   - `contents`: read and write
+   - `issues`: read and write
+   - `metadata`: read-only
+   - `packages`: read-only
+   - `pull_requests`: read and write
+   - `workflows`: read and write if the app may change workflow files
 
-Store the app client ID in the variable `GENI_APP_CLIENT_ID` and the private key
-in the secret `GENI_APP_PRIVATE_KEY`, preferably as organization-level Actions
-configuration. In a workflow, create an installation token with
-`actions/create-github-app-token@v3`, and pass that token to `GITHUB_TOKEN` and
-`actions/checkout`. The push then starts workflows automatically, so
-`OPENGENI_TRIGGER_REVIEW` must be `push`.
+5. Install the app on every repository that uses the improvement agent.
+6. On the app page, copy the **Client ID** and generate and download a private key.
+7. Store the credentials as organization-level Actions configuration:
 
-A comment command can set `OPENGENI_IMPROVEMENT_FORCE=true` for one more run:
+   ```sh
+   gh variable set GENI_APP_CLIENT_ID \
+     --org codefreezefi \
+     --visibility all \
+     --body ...
 
-```text
-@geni address the PR comments
-```
+   gh secret set GENI_APP_PRIVATE_KEY \
+     --org codefreezefi \
+     --visibility all
+   ```
 
-Use the app bot identity for commit authors through
-`OPENGENI_COMMITTER_NAME` and `OPENGENI_COMMITTER_EMAIL`.
+Workflows can then create a short-lived installation token with
+`actions/create-github-app-token@v3`. The app bot user appears as `geni[bot]`.
 
 To publish a new version, update `version` in `package.json`, commit it, and
 push a matching `v*` tag. The `Publish npm package` workflow publishes the
