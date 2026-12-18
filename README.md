@@ -71,7 +71,7 @@ By default the command runs all four checks:
 Use it from another repository:
 
 ```sh
-npm install --save-exact @codefreezefi/opengeni-agents@0.3.4
+npm install --save-exact @codefreezefi/opengeni-agents@0.4.0
 npx opengeni-pr-review
 ```
 
@@ -118,17 +118,59 @@ Set `OPENGENI_TRIGGER_REVIEW=push` when the push uses a collaborator token that
 starts the `PR review` workflow automatically; otherwise the command dispatches
 `PR review` through the Actions API.
 
+Set `OPENGENI_IMPROVEMENT_FORCE=true` to run one more improvement attempt after a
+person asks for it with a command in a pull request. The value also bypasses
+the default limit of three automatic attempts. Use `OPENGENI_COMMITTER_NAME`
+and `OPENGENI_COMMITTER_EMAIL` when commits are pushed with a GitHub App so the
+bot identity is visible in the commit history.
+
 The command needs `OPENGENI_API_KEY` (an organization API key with
 `workspace:read`, `agents:read`, `sessions:create`, `sessions:read`,
 `sessions:control` and `stream:view`) and `OPENGENI_WORKSPACE_ID`.
+
+### GitHub App authentication
+
+The runner can push and read pull-request data as a GitHub App installation. A
+single app works for every repository in an organization, so the setup is not
+tied to a personal account and does not need a token for each repository.
+
+Create a private GitHub App for the organization with the name `Geni`. The app
+bot user becomes `geni[bot]` and is mentionable as `@geni[bot]` or `@geni`.
+Grant these permissions and install the app on every repository it must
+improve:
+
+| Permission      | Access         |
+| --------------- | -------------- |
+| `contents`      | Read and write |
+| `issues`        | Read and write |
+| `metadata`      | Read-only      |
+| `packages`      | Read-only      |
+| `pull_requests` | Read and write |
+| `workflows`     | Read and write |
+
+Store the app client ID in the variable `GENI_APP_CLIENT_ID` and the private key
+in the secret `GENI_APP_PRIVATE_KEY`, preferably as organization-level Actions
+configuration. In a workflow, create an installation token with
+`actions/create-github-app-token@v3`, and pass that token to `GITHUB_TOKEN` and
+`actions/checkout`. The push then starts workflows automatically, so
+`OPENGENI_TRIGGER_REVIEW` must be `push`.
+
+A comment command can set `OPENGENI_IMPROVEMENT_FORCE=true` for one more run:
+
+```text
+@geni address the PR comments
+```
+
+Use the app bot identity for commit authors through
+`OPENGENI_COMMITTER_NAME` and `OPENGENI_COMMITTER_EMAIL`.
 
 To publish a new version, update `version` in `package.json`, commit it, and
 push a matching `v*` tag. The `Publish npm package` workflow publishes the
 package to GitHub Packages:
 
 ```sh
-git tag v0.3.4
-git push origin v0.3.4
+git tag v0.4.0
+git push origin v0.4.0
 ```
 
 The workflow can also be started manually from the Actions tab.

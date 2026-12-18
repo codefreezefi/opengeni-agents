@@ -273,7 +273,8 @@ for (const message of previousImprovementCommits) {
   }
 }
 const attempt = Math.max(legacyAttempts, taggedAttempts) + 1
-if (attempt > MAX_ATTEMPTS) {
+const forceImprovement = envValue("OPENGENI_IMPROVEMENT_FORCE") === "true"
+if (!forceImprovement && attempt > MAX_ATTEMPTS) {
   console.log(`Maximum of ${MAX_ATTEMPTS} improvement attempts reached; skipping.`)
   appendSummary(
     `## PR improvement\n\nSkipped: the workflow already ran ${MAX_ATTEMPTS} improvement attempts for this pull request.\n`,
@@ -523,12 +524,11 @@ const commitMessage = (fix: ImprovementFix, attempt: number): string =>
 
 const changedPaths = new Set<string>()
 const commits: { sha: string; title: string; finding: string }[] = []
-const commitIdentity = [
-  "-c",
-  "user.name=opengeni-improvement[bot]",
-  "-c",
-  "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-]
+const defaultCommitterName = "opengeni-improvement[bot]"
+const defaultCommitterEmail = "41898282+github-actions[bot]@users.noreply.github.com"
+const committerName = envValue("OPENGENI_COMMITTER_NAME") ?? defaultCommitterName
+const committerEmail = envValue("OPENGENI_COMMITTER_EMAIL") ?? defaultCommitterEmail
+const commitIdentity = ["-c", `user.name=${committerName}`, "-c", `user.email=${committerEmail}`]
 
 for (const fix of resolvedFixes) {
   for (const change of fix.changes) {
