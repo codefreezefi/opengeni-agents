@@ -85,7 +85,8 @@ const githubRequest = async (
       `GitHub API ${options.method ?? "GET"} ${path} failed with HTTP ${response.status}`,
     )
   }
-  return parseJson(await response.text(), `GitHub response for ${path}`)
+  const text = await response.text()
+  return text.trim() === "" ? undefined : parseJson(text, `GitHub response for ${path}`)
 }
 
 type ReviewComment = {

@@ -103,7 +103,8 @@ const githubRequest = async (path: string): Promise<unknown> => {
   if (!response.ok) {
     throw new Error(`GitHub API GET ${path} failed with HTTP ${response.status}`)
   }
-  return parseJson(await response.text(), `GitHub response for ${path}`)
+  const text = await response.text()
+  return text.trim() === "" ? undefined : parseJson(text, `GitHub response for ${path}`)
 }
 
 const parsePullNumber = (value: unknown): number | undefined => {
