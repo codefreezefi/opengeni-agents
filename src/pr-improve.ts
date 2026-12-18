@@ -204,6 +204,16 @@ const upsertImprovementComment = async (comment: string): Promise<void> => {
   }
 }
 
+const triggerReviewWorkflow = async (ref: string): Promise<void> => {
+  await githubRequest(`/repos/${repository}/actions/workflows/pr-review.yaml/dispatches`, {
+    method: "POST",
+    body: JSON.stringify({
+      ref,
+      inputs: { "pr-number": String(number) },
+    }),
+  })
+}
+
 const pullRequest = await githubRequest(`/repos/${repository}/pulls/${number}`)
 if (!isRecord(pullRequest)) throw new Error("Pull request response is not an object")
 if (stringValue(pullRequest.state) !== "open") {
@@ -446,6 +456,7 @@ git([
   `chore: apply PR review fixes (attempt ${attempt}) ${IMPROVEMENT_MARKER}`,
 ])
 git(["push", "origin", `HEAD:${headRef}`])
+await triggerReviewWorkflow(headRef)
 
 const summary = improvement.summary === "" ? "(no summary)" : improvement.summary
 console.log(

@@ -77,26 +77,75 @@ const parseAgentSelection = (args: string[]): ReviewAgent[] => {
 const markdownFence = (language: string, text: string): string =>
   `\`\`\`\`${language}\n${text}\n\`\`\`\``
 
-const eventPath = requiredEnv("GITHUB_EVENT_PATH")
-const event = parseJson(readFileSync(eventPath, "utf8"), "GITHUB_EVENT_PATH")
-if (!isRecord(event) || !isRecord(event.pull_request)) {
-  throw new Error("GITHUB_EVENT_PATH does not contain a pull_request event")
-}
-
-const pr = event.pull_request
+const eventPath = envValue("GITHUB_EVENT_PATH")
+const event =
+  eventPath === undefined
+    ? undefined
+    : parseJson(readFileSync(eventPath, "utf8"), "GITHUB_EVENT_PATH")
+const eventPullRequest =
+  isRecord(event) && isRecord(event.pull_request) ? event.pull_request : undefined
 const repository =
   envValue("GITHUB_REPOSITORY") ??
-  (isRecord(event.repository) ? stringValue(event.repository.full_name) : undefined)
+  (isRecord(event) && isRecord(event.repository)
+    ? stringValue(event.repository.full_name)
+    : undefined)
 if (repository === undefined) throw new Error("GITHUB_REPOSITORY is required")
 
-const number = pr.number
+const githubRequest = async (path: string): Promise<unknown> => {
+  const response = await fetch(`https://api.github.com${path}`, {
+    headers: {
+      accept: "application/vnd.github+json",
+      authorization: `Bearer ${requiredEnv("GITHUB_TOKEN")}`,
+      "x-github-api-version": "2022-11-28",
+      "user-agent": "codefreezefi-opengeni-pr-review",
+    },
+  })
+  if (!response.ok) {
+    throw new Error(`GitHub API GET ${path} failed with HTTP ${response.status}`)
+  }
+  return parseJson(await response.text(), `GitHub response for ${path}`)
+}
+
+const parsePullNumber = (value: unknown): number | undefined => {
+  if (typeof value === "number" && Number.isInteger(value) && value > 0) return value
+  if (typeof value === "string" && /^\d+$/u.test(value.trim())) {
+    const parsed = Number(value.trim())
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
+  }
+  return undefined
+}
+
+let number: number
+let pr: Record<string, unknown>
+if (eventPullRequest !== undefined) {
+  const eventNumber = parsePullNumber(eventPullRequest.number)
+  if (eventNumber === undefined) throw new Error("Pull request event is missing number")
+  number = eventNumber
+  pr = eventPullRequest
+} else {
+  const envNumber = parsePullNumber(envValue("PR_NUMBER"))
+  if (envNumber === undefined) {
+    throw new Error("PR_NUMBER is required when the event is not a pull_request event")
+  }
+  number = envNumber
+  const fetched = await githubRequest(`/repos/${repository}/pulls/${number}`)
+  if (!isRecord(fetched)) throw new Error("Pull request response is not an object")
+  pr = fetched
+}
+
 const base = isRecord(pr.base) ? pr.base : {}
 const head = isRecord(pr.head) ? pr.head : {}
 const baseSha = stringValue(base.sha)
 const headSha = stringValue(head.sha)
-if (typeof number !== "number" || baseSha === undefined || headSha === undefined) {
-  throw new Error("Pull request event is missing number, base sha or head sha")
+if (baseSha === undefined || headSha === undefined) {
+  throw new Error("Pull request is missing base sha or head sha")
 }
+const baseRef = stringValue(base.ref) ?? "unknown"
+const headRef = stringValue(head.ref) ?? "unknown"
+const title = stringValue(pr.title) ?? ""
+const author = isRecord(pr.user) ? (stringValue(pr.user.login) ?? "unknown") : "unknown"
+const body = stringValue(pr.body) ?? "(no description)"
+const url = stringValue(pr.html_url) ?? ""
 
 const git = (args: string[]): string =>
   execFileSync("git", args, {
@@ -114,17 +163,14 @@ const changedFiles = gitDiff("--name-only")
   .map((path) => path.trim())
   .filter((path) => path !== "")
 
-const title = stringValue(pr.title) ?? ""
-const author = isRecord(pr.user) ? (stringValue(pr.user.login) ?? "unknown") : "unknown"
-const body = stringValue(pr.body) ?? "(no description)"
 const basePrompt = [
   `Review pull request #${number} in ${repository}.`,
   "",
   `Title: ${title}`,
   `Author: ${author}`,
-  `Base: ${stringValue(base.ref) ?? "unknown"} (${baseSha})`,
-  `Head: ${stringValue(head.ref) ?? "unknown"} (${headSha})`,
-  `URL: ${stringValue(pr.html_url) ?? ""}`,
+  `Base: ${baseRef} (${baseSha})`,
+  `Head: ${headRef} (${headSha})`,
+  `URL: ${url}`,
   "",
   "Description:",
   body,

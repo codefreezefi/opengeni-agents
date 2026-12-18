@@ -70,7 +70,7 @@ By default the command runs all four checks:
 Use it from another repository:
 
 ```sh
-npm install --save-exact @codefreezefi/opengeni-agents@0.3.1
+npm install --save-exact @codefreezefi/opengeni-agents@0.3.2
 npx opengeni-pr-review
 ```
 
@@ -122,8 +122,8 @@ push a matching `v*` tag. The `Publish npm package` workflow publishes the
 package to GitHub Packages:
 
 ```sh
-git tag v0.3.1
-git push origin v0.3.1
+git tag v0.3.2
+git push origin v0.3.2
 ```
 
 The workflow can also be started manually from the Actions tab.
