@@ -108,6 +108,12 @@ finding. Each commit message contains the finding, a detailed explanation and th
 request branch. It stops after three improvement attempts on a pull request, so
 review and improvement cannot loop forever.
 
+The runner reads the `check` matrix in the repository's `PR review` workflow to
+find the enabled review agents. The runner gives the improvement agent the
+published review instructions of the enabled agents, and a fix follows these
+instructions. If the runner cannot fetch the published instructions, it uses the
+short instruction summaries that are built into the runner.
+
 ```sh
 npx opengeni-pr-improve
 ```
