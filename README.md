@@ -182,6 +182,22 @@ required.
 Workflows can then create a short-lived installation token with
 `actions/create-github-app-token@v3`. The app bot user appears as `codefreeze-geni[bot]`.
 
+### Use the `codefreeze-geni` command
+
+1. Open a pull request in a repository that runs the `geni-command` workflow.
+2. Write a comment that mentions `@codefreeze-geni`.
+3. Write your instruction after the mention.
+
+```text
+@codefreeze-geni focus only on the tests
+```
+
+The runner passes the text after the mention to the improvement agent, and the
+agent decides what to do. If no text follows the mention, the agent addresses
+the review comments. The command runs one more improvement pass after the
+automatic limit. Trusted collaborators can use the command. The bot reacts with
+the eyes emoji, then applies the fixes in one or more commits.
+
 To publish a new version, update `version` in `package.json`, commit it, and
 push a matching `v*` tag. The `Publish npm package` workflow publishes the
 package to GitHub Packages:
