@@ -258,6 +258,10 @@ every push and pull request. On a push to `saga` (or a manual workflow
 dispatch), it runs `npm run agents:deploy:publish` to deploy and publish all
 agents in `.opengeni/agents/`.
 
+The `Actionlint` workflow checks the GitHub Actions workflow files in
+`.github/workflows` with actionlint on every pull request and on every push to
+`saga`. The check fails when actionlint reports an error.
+
 ### Configure the API key in GitHub
 
 The workflow needs an organization API key with `workspace:read`, `agents:read`
