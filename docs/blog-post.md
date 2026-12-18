@@ -9,6 +9,21 @@ The final system is deliberately small:
 
 Together they produce four independent review checks and one optional improvement pass on every pull request.
 
+## One repository for all checks
+
+The design keeps every agent definition and both runner scripts in one repository,
+[`codefreezefi/opengeni-agents`](https://github.com/codefreezefi/opengeni-agents).
+
+That single source of truth makes the whole setup reusable without making it a
+monolith:
+
+- Every repository in the organization can opt in to the exact checks it wants by installing the shared package and listing the checks in its workflow.
+- `registration` opts in to all four review checks today.
+- A repository that only needs some of them can choose a smaller subset without copying any agent code.
+- The improvement flow stays centrally managed in the same package, so the output shape, the commit-per-finding rule, and the three-attempt limit are consistent everywhere.
+
+In other words, the checks are central, but each repository can choose how much of the system it wants to turn on.
+
 ## What the factory builds
 
 Every pull request starts with four Opengeni review agents:
@@ -20,7 +35,7 @@ Every pull request starts with four Opengeni review agents:
 
 Each one reports a dedicated GitHub check. A pull request does not pass or fail as one anonymous blob; it fails on the specific check that needs attention and stays green on the ones that do not.
 
-If a review fails, OpenGeni also runs a fifth agent, `pr-review-improvement`, with the review comments, the pull request description, the diff, and the affected files. That agent asks Melious-hosted GLM 5.3 Flash for the smallest set of changes that addresses the findings, and the runner turns those changes into one commit per finding.
+If a review fails, OpenGeni also runs a fifth agent, `pr-review-improvement`, with the review comments, the pull request description, the diff, and the affected files. That agent asks Melious-hosted GLM 5.3 for the smallest set of changes that addresses the findings, and the runner turns those changes into one commit per finding.
 
 ## Where the pieces live
 
