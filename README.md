@@ -187,8 +187,8 @@ push a matching `v*` tag. The `Publish npm package` workflow publishes the
 package to GitHub Packages:
 
 ```sh
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
 The workflow can also be started manually from the Actions tab.
