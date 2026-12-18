@@ -128,16 +128,16 @@ The command needs `OPENGENI_API_KEY` (an organization API key with
 `workspace:read`, `agents:read`, `sessions:create`, `sessions:read`,
 `sessions:control` and `stream:view`) and `OPENGENI_WORKSPACE_ID`.
 
-### Create the `Geni` GitHub App
+### Create the `codefreeze-geni` GitHub App
 
 This GitHub App is the bot identity that pushes improvement commits and receives
-the `@geni` command. One app serves every repository in the organization, so
+the `@codefreeze-geni` command. One app serves every repository in the organization, so
 bot actions are not tied to a personal account and no per-repository PAT is
 required.
 
 1. Open the [GitHub App creation page](https://github.com/organizations/codefreezefi/settings/apps/new) as an organization owner.
 2. Set:
-   - **GitHub App name**: `Geni`
+   - **GitHub App name**: `codefreeze-geni`
    - **Homepage URL**: `https://github.com/codefreezefi/opengeni-agents`
    - **This app belongs to**: `codefreezefi`
 3. Leave webhook fields empty. No application events are required.
@@ -166,7 +166,7 @@ required.
    ```
 
 Workflows can then create a short-lived installation token with
-`actions/create-github-app-token@v3`. The app bot user appears as `geni[bot]`.
+`actions/create-github-app-token@v3`. The app bot user appears as `codefreeze-geni[bot]`.
 
 To publish a new version, update `version` in `package.json`, commit it, and
 push a matching `v*` tag. The `Publish npm package` workflow publishes the
