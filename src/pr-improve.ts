@@ -563,7 +563,8 @@ if (commits.length === 0) {
 }
 
 git(["push", "origin", `HEAD:${headRef}`])
-await triggerReviewWorkflow(headRef)
+const triggerReview = envValue("OPENGENI_TRIGGER_REVIEW") ?? "dispatch"
+if (triggerReview === "dispatch") await triggerReviewWorkflow(headRef)
 
 const changedPathList = [...changedPaths]
 const commitSection = commits

@@ -71,7 +71,7 @@ By default the command runs all four checks:
 Use it from another repository:
 
 ```sh
-npm install --save-exact @codefreezefi/opengeni-agents@0.3.3
+npm install --save-exact @codefreezefi/opengeni-agents@0.3.4
 npx opengeni-pr-review
 ```
 
@@ -114,6 +114,9 @@ npx opengeni-pr-improve
 
 The command needs the same Opengeni environment variables plus `GITHUB_TOKEN`
 and `PR_NUMBER`. The checked-out commit must match the pull request head.
+Set `OPENGENI_TRIGGER_REVIEW=push` when the push uses a collaborator token that
+starts the `PR review` workflow automatically; otherwise the command dispatches
+`PR review` through the Actions API.
 
 The command needs `OPENGENI_API_KEY` (an organization API key with
 `workspace:read`, `agents:read`, `sessions:create`, `sessions:read`,
@@ -124,8 +127,8 @@ push a matching `v*` tag. The `Publish npm package` workflow publishes the
 package to GitHub Packages:
 
 ```sh
-git tag v0.3.3
-git push origin v0.3.3
+git tag v0.3.4
+git push origin v0.3.4
 ```
 
 The workflow can also be started manually from the Actions tab.
