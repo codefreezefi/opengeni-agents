@@ -137,6 +137,10 @@ comments. Use `OPENGENI_COMMITTER_NAME` and `OPENGENI_COMMITTER_EMAIL` when comm
 are pushed with a GitHub App so the bot identity is visible in the commit
 history.
 
+The workflow checks out the pull request head before it runs the composite
+action. The action file on the pull request branch selects the runner version.
+Update the pull request branch from `saga` to use a new runner version.
+
 The command needs `OPENGENI_API_KEY` (an organization API key with
 `workspace:read`, `agents:read`, `sessions:create`, `sessions:read`,
 `sessions:control` and `stream:view`) and `OPENGENI_WORKSPACE_ID`.
