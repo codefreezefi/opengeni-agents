@@ -71,7 +71,7 @@ By default the command runs all four checks:
 Use it from another repository:
 
 ```sh
-npm install --save-exact @codefreezefi/opengeni-agents@0.5.1
+npm install --save-exact @codefreezefi/opengeni-agents@0.5.2
 npx opengeni-pr-review
 ```
 
@@ -195,6 +195,9 @@ appear in the `.pem` file.
 Workflows can then create a short-lived installation token with
 `actions/create-github-app-token@v3`. The app bot user appears as `codefreeze-geni[bot]`.
 
+A composite action cannot read the `secrets` context. The workflow must pass the
+client ID and the private key to that action as inputs.
+
 ### Use the `codefreeze-geni` command
 
 1. Open a pull request in a repository that runs the `geni-command` workflow.
@@ -216,8 +219,8 @@ push a matching `v*` tag. The `Publish npm package` workflow publishes the
 package to GitHub Packages:
 
 ```sh
-git tag v0.5.1
-git push origin v0.5.1
+git tag v0.5.2
+git push origin v0.5.2
 ```
 
 The workflow can also be started manually from the Actions tab.
