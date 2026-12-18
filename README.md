@@ -100,7 +100,7 @@ In GitHub Actions, configure `actions/setup-node` with
 ### PR improvement
 
 The package also provides `opengeni-pr-improve`. It reads the PR review comments,
-runs the `pr-review-improvement` agent (GLM 5.3 Flash), applies the returned
+runs the `pr-review-improvement` agent (GLM 5.3), applies the returned
 full-file changes, commits them with the `[opengeni-improvement]` marker, and
 pushes the commit to the pull request branch. The runner stops after three
 improvement commits on a pull request, so review and improvement cannot loop
