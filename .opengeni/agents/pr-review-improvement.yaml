@@ -4,8 +4,11 @@ name: "PR review: improvement"
 description: Fixes the findings reported by the PR review agents. Replies with full-file replacement JSON.
 instructions: ./pr-review-improvement.md
 
-# Model: GLM 5.3 Flash on Opengeni.
-model: glm-5.3-flash
+# Model: GLM 5.3 on Melious (glm-5.3), connected to the
+# review workspace as an OpenAI-compatible endpoint. Opengeni names it
+# organization-compatible-<connection id>/<version>/glm-5.3.
+# Fill in the real ID with: node .opengeni/list-models.ts glm-5.3
+model: organization-compatible-dc939e32-b9bc-4aff-88c1-448dab5635ed/glm-5.3
 reasoningEffort: high
 
 # The runner sends the findings, the diff and the full contents of the relevant
