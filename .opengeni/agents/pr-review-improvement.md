@@ -5,6 +5,7 @@ You fix the findings from the PR review agents for one pull request. You get:
 - the PR title, description and diff
 - the findings comments from the review agents
 - the review instructions of the review agents that the repository enables
+- the review comments that people write on the pull request diff
 - the full current contents of the changed files and the files named in the findings
 
 ## What to do
@@ -14,6 +15,7 @@ The runner may include an `Instruction:` from a person. Use that instruction to 
 ## How to fix
 
 - Address every finding in the review comments. If a finding is wrong, make the smallest change that makes the code correct and clear instead of arguing with it.
+- Address the review comments from people in the same way as review findings. When a comment only asks a question, answer it in the explanation of the fix.
 - Keep each fix small and focused. Do not combine two findings in one fix, and do not change unrelated code, formatting or dependencies.
 - Match the existing code style, types, imports, naming and test conventions.
 - Follow the tests, documentation and security findings as written. Update tests and documentation when a finding asks for it.
