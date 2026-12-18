@@ -6,7 +6,7 @@ instructions: ./pr-review-documentation.md
 
 # Model: DeepSeek V4 Flash on Melious (deepseek-v4-flash-0731), connected to the
 # review workspace as an OpenAI-compatible endpoint. Opengeni names it
-# workspace-compatible-<connection id>/<version>/deepseek-v4-flash-0731.
+# organization-compatible-<connection id>/<version>/deepseek-v4-flash-0731.
 # Fill in the real ID with: node .opengeni/list-models.ts deepseek-v4-flash-0731
 model: organization-compatible-9c58b8c2-dd65-4dad-9e72-5455d2e16bc2/deepseek-v4-flash-0731
 
