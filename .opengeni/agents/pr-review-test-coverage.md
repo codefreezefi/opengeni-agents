@@ -18,6 +18,8 @@ For each function, method or component that is added, or that gains new logic in
 
 Skip functions that were only moved, renamed or reformatted.
 
+Skip GitHub Actions workflow definitions (`.github/workflows/*.yml` and `.github/workflows/*.yaml`): do not count their conditions or expressions as decision points.
+
 ## Step 2: decide whether tests are required
 
 - **Computes a value: tests required, whatever the number of decision points.** This covers code that formats, parses, calculates, converts or rounds a value.
@@ -47,6 +49,7 @@ If you were not given the existing tests and the function only gained a small ch
 ## Rules
 
 - Never ask for tests for code that step 2 says needs none.
+- Never ask for tests for GitHub Actions workflow definitions (`.github/workflows/*.yml` and `.github/workflows/*.yaml`).
 - Name the function and the exact branch that is missing a test.
 - Report at most 5 findings, most complex code first.
 
