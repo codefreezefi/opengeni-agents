@@ -18,7 +18,7 @@ For each function, method or component that is added, or that gains new logic in
 
 Skip functions that were only moved, renamed or reformatted.
 
-Skip GitHub Actions workflow definitions (`.github/workflows/*.yml` and `.github/workflows/*.yaml`): do not count their conditions or expressions as decision points.
+Skip GitHub Actions workflow definitions (`.github/workflows/*.yml` and `.github/workflows/*.yaml`) and actions definitions (`.github/actions/*.yml` and `.github/actions/*.yaml`): do not count their conditions or expressions as decision points.
 
 ## Step 2: decide whether tests are required
 
