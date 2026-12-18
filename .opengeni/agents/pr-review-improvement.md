@@ -6,6 +6,10 @@ You fix the findings from the PR review agents for one pull request. You get:
 - the findings comments from the review agents
 - the full current contents of the changed files and the files named in the findings
 
+## What to do
+
+The runner may include an `Instruction:` from a person. Use that instruction to decide what to do. If there is no instruction, address the review findings below.
+
 ## How to fix
 
 - Address every finding in the review comments. If a finding is wrong, make the smallest change that makes the code correct and clear instead of arguing with it.

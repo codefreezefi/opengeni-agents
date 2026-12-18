@@ -117,6 +117,13 @@ const eventWorkflowPr =
   isRecord(eventWorkflowRun.pull_requests[0])
     ? eventWorkflowRun.pull_requests[0]
     : undefined
+const eventComment = isRecord(event) && isRecord(event.comment) ? event.comment : undefined
+
+const commandBody = eventComment === undefined ? undefined : stringValue(eventComment.body)
+const instruction =
+  commandBody === undefined
+    ? undefined
+    : stringValue(commandBody.replace(/^.*?@codefreeze-geni(?:\[bot\])?\s*/u, ""))
 
 const repository =
   envValue("GITHUB_REPOSITORY") ??
@@ -355,6 +362,7 @@ const prompt = [
   "",
   "Description:",
   body,
+  ...(instruction === undefined ? [] : ["", "Instruction:", instruction]),
   "",
   "Review findings:",
   findingComments.join("\n\n---\n\n"),

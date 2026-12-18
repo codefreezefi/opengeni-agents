@@ -120,9 +120,11 @@ starts the `PR review` workflow automatically; otherwise the command dispatches
 
 Set `OPENGENI_IMPROVEMENT_FORCE=true` to run one more improvement attempt after a
 person asks for it with a command in a pull request. The value also bypasses
-the default limit of three automatic attempts. Use `OPENGENI_COMMITTER_NAME`
-and `OPENGENI_COMMITTER_EMAIL` when commits are pushed with a GitHub App so the
-bot identity is visible in the commit history.
+the default limit of three automatic attempts. The runner sends any text after
+`@codefreeze-geni` to the agent as the instruction, so the command can be open
+ended. Use `OPENGENI_COMMITTER_NAME` and `OPENGENI_COMMITTER_EMAIL` when commits
+are pushed with a GitHub App so the bot identity is visible in the commit
+history.
 
 The command needs `OPENGENI_API_KEY` (an organization API key with
 `workspace:read`, `agents:read`, `sessions:create`, `sessions:read`,
@@ -131,7 +133,9 @@ The command needs `OPENGENI_API_KEY` (an organization API key with
 ### Create the `codefreeze-geni` GitHub App
 
 This GitHub App is the bot identity that pushes improvement commits and receives
-the `@codefreeze-geni` command. One app serves every repository in the organization, so
+the `@codefreeze-geni` command. The runner sends any text after that mention to the
+agent, so the app can decide what to do. One app serves every repository in the
+organization, so
 bot actions are not tied to a personal account and no per-repository PAT is
 required.
 
