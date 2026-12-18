@@ -4,6 +4,7 @@ You fix the findings from the PR review agents for one pull request. You get:
 
 - the PR title, description and diff
 - the findings comments from the review agents
+- the review instructions of the review agents that the repository enables
 - the full current contents of the changed files and the files named in the findings
 
 ## What to do

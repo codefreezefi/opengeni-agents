@@ -34,7 +34,8 @@
   },
   "dependencies": {
     "@bifravst/from-env": "4.0.1",
-    "@opengeni/sdk": "6.48.0"
+    "@opengeni/sdk": "6.48.0",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@coderbyheart/oxlint-config": "1.0.1",

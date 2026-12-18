@@ -10,16 +10,33 @@ import {
 } from "node:fs"
 import { dirname, resolve, sep } from "node:path"
 import process from "node:process"
+import { parse as parseYaml } from "yaml"
+import { getOrganizationAgent } from "@opengeni/sdk/organization-agents"
 import { OpenGeni } from "@opengeni/sdk/chat"
 
 const AGENT_KEY = "pr-review-improvement"
 const IMPROVEMENT_MARKER = "[opengeni-improvement]"
 const IMPROVEMENT_COMMENT_MARKER = "<!-- opengeni-pr-improvement -->"
 const REVIEW_COMMENT_MARKER = "<!-- opengeni-pr-review:"
+const REVIEW_WORKFLOW_PATH = ".github/workflows/pr-review.yaml"
 const MAX_ATTEMPTS = 3
 const MAX_DIFF_CHARS = 100_000
 const MAX_FILE_CHARS = 100_000
 const MAX_TOTAL_FILE_CHARS = 200_000
+
+// Fallback review instructions, used when the published instructions cannot be fetched.
+const REVIEW_AGENT_INSTRUCTIONS = {
+  clarity:
+    "Keep the changed code simple, clear, and focused. Prefer short logic, meaningful names, and no dead code or needless indirection. Restrict the fix to the diff.",
+  documentation:
+    "Update the documentation for user-visible changes. Use short imperative sentences, active voice, and exact names, defaults, and examples. Match the existing documentation style.",
+  security:
+    "Treat untrusted input, credentials, redirects, and dependencies carefully. Do not weaken access-control checks, expose secrets, or introduce unsafe APIs.",
+  "test-coverage":
+    "Add or update tests for changed logic and meaningful branches. Cover computed values and global state when relevant. Do not require tests for workflow definitions or simple formatting.",
+} as const
+
+type ReviewCheckName = keyof typeof REVIEW_AGENT_INSTRUCTIONS
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -261,6 +278,37 @@ if (headRepository !== undefined && headRepository !== repository) {
   throw new Error("The improvement agent can only push to pull requests from this repository")
 }
 
+const enabledReviewChecks = (): ReviewCheckName[] => {
+  if (!existsSync(REVIEW_WORKFLOW_PATH)) return []
+  let parsed: unknown
+  try {
+    parsed = parseYaml(readFileSync(REVIEW_WORKFLOW_PATH, "utf8"))
+  } catch {
+    return []
+  }
+  if (!isRecord(parsed) || !isRecord(parsed.jobs)) return []
+  const names = new Set<string>()
+  for (const job of Object.values(parsed.jobs)) {
+    if (!isRecord(job) || !isRecord(job.strategy) || !isRecord(job.strategy.matrix)) continue
+    const checks = job.strategy.matrix.check
+    if (!Array.isArray(checks)) continue
+    for (const check of checks) {
+      const name = stringValue(check)
+      if (name !== undefined) names.add(name)
+    }
+  }
+  return (Object.keys(REVIEW_AGENT_INSTRUCTIONS) as ReviewCheckName[]).filter((check) =>
+    names.has(check),
+  )
+}
+
+const enabledChecks = enabledReviewChecks()
+if (enabledChecks.length === 0) {
+  console.log("No enabled review agents were found in the review workflow definition.")
+} else {
+  console.log(`Enabled review agents: ${enabledChecks.join(", ")}`)
+}
+
 const currentHead = git(["rev-parse", "HEAD"])
 if (currentHead !== headSha) {
   console.log(
@@ -366,6 +414,38 @@ const author = isRecord(pullRequest.user)
   ? (stringValue(pullRequest.user.login) ?? "unknown")
   : "unknown"
 const body = stringValue(pullRequest.body) ?? "(no description)"
+
+const apiKey = requiredEnv("OPENGENI_API_KEY")
+const workspaceId = requiredEnv("OPENGENI_WORKSPACE_ID")
+const baseUrl = envValue("OPENGENI_API_BASE_URL")
+const og = new OpenGeni({
+  apiKey,
+  ...(baseUrl === undefined ? {} : { baseUrl }),
+  source: "opengeni-pr-improve",
+})
+
+const fetchReviewInstructions = async (check: ReviewCheckName): Promise<string> => {
+  try {
+    const response = await getOrganizationAgent(
+      og.client,
+      await og.resolveOrganizationId(),
+      `pr-review-${check}`,
+    )
+    const instructions = stringValue(response.agent.published?.instructions)
+    if (instructions !== undefined) return instructions
+  } catch (error) {
+    console.log(`Could not fetch the review instructions for ${check}: ${String(error)}`)
+  }
+  return REVIEW_AGENT_INSTRUCTIONS[check]
+}
+
+const instructionSections: string[] = []
+for (const check of enabledChecks) {
+  instructionSections.push(await fetchReviewInstructions(check))
+}
+const enabledInstructions =
+  instructionSections.length === 0 ? "(none)" : instructionSections.join("\n\n---\n\n")
+
 const prompt = [
   `Fix the PR review findings for pull request #${number} in ${repository}.`,
   "",
@@ -379,6 +459,10 @@ const prompt = [
   body,
   ...(instruction === undefined ? [] : ["", "Instruction:", instruction]),
   "",
+  "Enabled review agents and their review instructions:",
+  enabledInstructions,
+  "Apply these review instructions to your fix.",
+  "",
   "Review findings:",
   findingComments.join("\n\n---\n\n"),
   "",
@@ -391,15 +475,6 @@ const prompt = [
   "Current file contents:",
   fileSections.length === 0 ? "(none)" : fileSections.join("\n\n"),
 ].join("\n")
-
-const apiKey = requiredEnv("OPENGENI_API_KEY")
-const workspaceId = requiredEnv("OPENGENI_WORKSPACE_ID")
-const baseUrl = envValue("OPENGENI_API_BASE_URL")
-const og = new OpenGeni({
-  apiKey,
-  ...(baseUrl === undefined ? {} : { baseUrl }),
-  source: "opengeni-pr-improve",
-})
 
 const chat = await og.chat({
   workspaceId,
