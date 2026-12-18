@@ -189,6 +189,9 @@ The `gh secret set` command reads the file exactly as you downloaded it. The sec
 between. Do not convert the key to a single line, wrap it in quotes, or Base64-encode it. The
 workflow passes that secret value directly to `actions/create-github-app-token`.
 
+If you prefer to create the secret in GitHub’s web UI, paste the file’s contents exactly as they
+appear in the `.pem` file.
+
 Workflows can then create a short-lived installation token with
 `actions/create-github-app-token@v3`. The app bot user appears as `codefreeze-geni[bot]`.
 
