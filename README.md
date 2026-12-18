@@ -55,7 +55,8 @@ The PR review runner (`src/pr-review.ts`) is published as the
 `@codefreezefi/opengeni-agents` package on GitHub Packages. It provides the
 `opengeni-pr-review` command, which runs the PR review agents against the pull
 request in `GITHUB_EVENT_PATH`, writes results to the step summary, and posts
-or updates one PR comment per check.
+or updates one PR comment per check. When a check reports no findings, it does
+not post a comment and removes the comment from a previous run, if any.
 
 By default the command runs all four checks:
 

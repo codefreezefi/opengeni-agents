@@ -351,33 +351,44 @@ const isReviewComment = (marker: string) => {
     candidate.user.login === "github-actions[bot]"
 }
 
+const commentHeaders = (token: string): Record<string, string> => ({
+  authorization: `Bearer ${token}`,
+  accept: "application/vnd.github+json",
+  "content-type": "application/json",
+  "x-github-api-version": "2022-11-28",
+  "user-agent": "codefreezefi-opengeni-pr-review",
+})
+
+const issueCommentsUrl = (): string =>
+  `https://api.github.com/repos/${repository}/issues/${number}/comments`
+const commentUpdateUrl = (): string => `https://api.github.com/repos/${repository}/issues/comments`
+
+const findReviewComment = async (
+  marker: string,
+  headers: Record<string, string>,
+): Promise<ReviewComment | undefined> => {
+  const listResponse = await fetch(`${issueCommentsUrl()}?per_page=100`, { headers })
+  if (!listResponse.ok) {
+    throw new Error(`listing comments failed with HTTP ${listResponse.status}`)
+  }
+  const comments = parseJson(await listResponse.text(), "GitHub comments response")
+  return Array.isArray(comments) ? comments.find(isReviewComment(marker)) : undefined
+}
+
 const upsertComment = async (marker: string, comment: string): Promise<void> => {
   const token = envValue("GITHUB_TOKEN")
   if (token === undefined) return
-  const headers = {
-    authorization: `Bearer ${token}`,
-    accept: "application/vnd.github+json",
-    "content-type": "application/json",
-    "x-github-api-version": "2022-11-28",
-    "user-agent": "codefreezefi-opengeni-pr-review",
-  }
-  const issueCommentsUrl = `https://api.github.com/repos/${repository}/issues/${number}/comments`
-  const commentUpdateUrl = `https://api.github.com/repos/${repository}/issues/comments`
+  const headers = commentHeaders(token)
   try {
-    const listResponse = await fetch(`${issueCommentsUrl}?per_page=100`, { headers })
-    if (!listResponse.ok) {
-      throw new Error(`listing comments failed with HTTP ${listResponse.status}`)
-    }
-    const comments = parseJson(await listResponse.text(), "GitHub comments response")
-    const existing = Array.isArray(comments) ? comments.find(isReviewComment(marker)) : undefined
+    const existing = await findReviewComment(marker, headers)
     const response =
       existing === undefined
-        ? await fetch(issueCommentsUrl, {
+        ? await fetch(issueCommentsUrl(), {
             method: "POST",
             headers,
             body: JSON.stringify({ body: comment }),
           })
-        : await fetch(`${commentUpdateUrl}/${existing.id}`, {
+        : await fetch(`${commentUpdateUrl()}/${existing.id}`, {
             method: "PATCH",
             headers,
             body: JSON.stringify({ body: comment }),
@@ -388,6 +399,27 @@ const upsertComment = async (marker: string, comment: string): Promise<void> => 
   } catch (error) {
     console.warn(
       `Could not post the PR comment: ${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
+}
+
+const clearComment = async (marker: string): Promise<void> => {
+  const token = envValue("GITHUB_TOKEN")
+  if (token === undefined) return
+  const headers = commentHeaders(token)
+  try {
+    const existing = await findReviewComment(marker, headers)
+    if (existing === undefined) return
+    const response = await fetch(`${commentUpdateUrl()}/${existing.id}`, {
+      method: "DELETE",
+      headers,
+    })
+    if (!response.ok) {
+      throw new Error(`deleting the comment failed with HTTP ${response.status}`)
+    }
+  } catch (error) {
+    console.warn(
+      `Could not clear the PR comment: ${error instanceof Error ? error.message : String(error)}`,
     )
   }
 }
@@ -464,7 +496,12 @@ for (const [index, outcome] of settled.entries()) {
   )
   const markdown = formatComment(agent, review)
   appendSummary(markdown)
-  await upsertComment(`<!-- opengeni-pr-review:${agent.check} -->`, markdown)
+  const marker = `<!-- opengeni-pr-review:${agent.check} -->`
+  if (review.passed) {
+    await clearComment(marker)
+  } else {
+    await upsertComment(marker, markdown)
+  }
   if (!review.passed) failedResults.push({ failed: true })
 }
 
