@@ -71,7 +71,7 @@ By default the command runs all four checks:
 Use it from another repository:
 
 ```sh
-npm install --save-exact @codefreezefi/opengeni-agents@0.4.0
+npm install --save-exact @codefreezefi/opengeni-agents@0.5.0
 npx opengeni-pr-review
 ```
 
@@ -122,7 +122,8 @@ Set `OPENGENI_IMPROVEMENT_FORCE=true` to run one more improvement attempt after 
 person asks for it with a command in a pull request. The value also bypasses
 the default limit of three automatic attempts. The runner sends any text after
 `@codefreeze-geni` to the agent as the instruction, so the command can be open
-ended. Use `OPENGENI_COMMITTER_NAME` and `OPENGENI_COMMITTER_EMAIL` when commits
+ended. If the mention is not followed by text, the agent addresses the review
+comments. Use `OPENGENI_COMMITTER_NAME` and `OPENGENI_COMMITTER_EMAIL` when commits
 are pushed with a GitHub App so the bot identity is visible in the commit
 history.
 
