@@ -258,10 +258,21 @@ try {
 } catch {
   git(["fetch", "origin", baseRef])
 }
-const previousAttempts = git(["log", "--format=%s", `${baseRemoteRef}..HEAD`])
-  .split("\n")
-  .filter((subject) => subject.includes(IMPROVEMENT_MARKER))
-const attempt = previousAttempts.length + 1
+const previousImprovementCommits = git(["log", "--format=%B%x00", `${baseRemoteRef}..HEAD`])
+  .split("\0")
+  .map((message) => message.trim())
+  .filter((message) => message.includes(IMPROVEMENT_MARKER))
+let legacyAttempts = 0
+let taggedAttempts = 0
+for (const message of previousImprovementCommits) {
+  const match = /^Opengeni-Improvement-Attempt:[ \t]*(\d+)[ \t]*$/mu.exec(message)
+  if (match === null) {
+    legacyAttempts += 1
+  } else {
+    taggedAttempts = Math.max(taggedAttempts, Number(match[1]))
+  }
+}
+const attempt = Math.max(legacyAttempts, taggedAttempts) + 1
 if (attempt > MAX_ATTEMPTS) {
   console.log(`Maximum of ${MAX_ATTEMPTS} improvement attempts reached; skipping.`)
   appendSummary(
@@ -388,22 +399,48 @@ const raw = reply.text.trim()
 const extractJsonObject = (text: string): string => /\{[\s\S]*\}/.exec(text)?.[0] ?? text.trim()
 
 type FileChange = { path: string; content: string }
-type ImprovementResult = { summary: string; changes: FileChange[] }
+type ImprovementFix = {
+  finding: string
+  title: string
+  explanation: string
+  changes: FileChange[]
+}
+type ImprovementResult = { summary: string; fixes: ImprovementFix[] }
+
+const parseChanges = (value: unknown, context: string): FileChange[] => {
+  if (!Array.isArray(value)) throw new Error(`${context} is missing changes`)
+  return value.map((item) => {
+    if (!isRecord(item)) throw new Error(`${context} change is not an object`)
+    const path = stringValue(item.path)
+    const content = typeof item.content === "string" ? item.content : undefined
+    if (path === undefined || content === undefined) {
+      throw new Error(`${context} change needs path and content`)
+    }
+    return { path, content }
+  })
+}
 
 const parseImprovement = (text: string): ImprovementResult => {
   const parsed = parseJson(extractJsonObject(text), "Agent reply")
   if (!isRecord(parsed)) throw new Error("Agent reply is not a JSON object")
-  if (!Array.isArray(parsed.changes)) throw new Error("Agent reply is missing changes")
-  const changes = parsed.changes.map((item) => {
-    if (!isRecord(item)) throw new Error("Agent change is not an object")
-    const path = stringValue(item.path)
-    const content = typeof item.content === "string" ? item.content : undefined
-    if (path === undefined || content === undefined) {
-      throw new Error("Agent change needs path and content")
+  if (!Array.isArray(parsed.fixes)) throw new Error("Agent reply is missing fixes")
+  const fixes = parsed.fixes.map((item, index) => {
+    const context = `Agent fix ${index + 1}`
+    if (!isRecord(item)) throw new Error(`${context} is not an object`)
+    const finding = stringValue(item.finding)
+    const title = stringValue(item.title)
+    const explanation = stringValue(item.explanation)
+    if (finding === undefined) throw new Error(`${context} needs a finding`)
+    if (title === undefined) throw new Error(`${context} needs a title`)
+    if (explanation === undefined) throw new Error(`${context} needs an explanation`)
+    return {
+      finding,
+      title,
+      explanation,
+      changes: parseChanges(item.changes, context),
     }
-    return { path, content }
   })
-  return { summary: stringValue(parsed.summary) ?? "", changes }
+  return { summary: stringValue(parsed.summary) ?? "", fixes }
 }
 
 let improvement: ImprovementResult
@@ -419,25 +456,104 @@ try {
 }
 
 const repositoryRoot = process.cwd()
-const resolvedChanges = improvement.changes.map((change) => {
-  const relative = change.path.replace(/\\/gu, "/")
+const resolveChangePath = (path: string): { relative: string; fullPath: string } => {
+  const relative = path.replace(/\\/gu, "/")
   if (relative.startsWith("/") || relative.split("/").includes("..")) {
-    throw new Error(`Unsafe change path: ${change.path}`)
+    throw new Error(`Unsafe change path: ${path}`)
   }
   const fullPath = resolve(repositoryRoot, relative)
   if (!fullPath.startsWith(`${repositoryRoot}${sep}`)) {
-    throw new Error(`Change path escapes the repository: ${change.path}`)
+    throw new Error(`Change path escapes the repository: ${path}`)
   }
-  return { relative, fullPath, content: change.content }
-})
-
-for (const change of resolvedChanges) {
-  mkdirSync(dirname(change.fullPath), { recursive: true })
-  writeFileSync(change.fullPath, change.content, "utf8")
+  return { relative, fullPath }
 }
 
-const changedPaths = resolvedChanges.map((change) => change.relative)
-if (changedPaths.length === 0 || git(["status", "--porcelain"]) === "") {
+const resolvedFixes = improvement.fixes.map((fix) => ({
+  ...fix,
+  changes: fix.changes.map((change) => ({
+    ...change,
+    ...resolveChangePath(change.path),
+  })),
+}))
+
+const wrapLine = (line: string, width: number): string[] => {
+  if (line.length <= width) return [line]
+  const lines: string[] = []
+  let current = ""
+  for (const word of line.trim().split(/\s+/u)) {
+    if (current === "") {
+      current = word
+    } else if (current.length + 1 + word.length <= width) {
+      current = `${current} ${word}`
+    } else {
+      lines.push(current)
+      current = word
+    }
+  }
+  if (current !== "") lines.push(current)
+  return lines
+}
+
+const wrapText = (text: string, width: number): string =>
+  text
+    .split(/\r?\n/u)
+    .flatMap((line) => (line.trim() === "" ? [""] : wrapLine(line, width)))
+    .join("\n")
+
+const commitSubject = (title: string, attempt: number): string => {
+  const prefix = "chore: "
+  const suffix = ` (attempt ${attempt}) ${IMPROVEMENT_MARKER}`
+  const limit = 100 - prefix.length - suffix.length
+  const clean = title.replace(/\s+/gu, " ").trim()
+  const shortened =
+    clean.length <= limit ? clean : `${clean.slice(0, Math.max(0, limit - 3)).trimEnd()}...`
+  return `${prefix}${shortened}${suffix}`
+}
+
+const commitMessage = (fix: ImprovementFix, attempt: number): string =>
+  [
+    commitSubject(fix.title, attempt),
+    "",
+    wrapText(`Finding: ${fix.finding}`, 100),
+    "",
+    wrapText(fix.explanation, 100),
+    "",
+    `Opengeni-Improvement-Attempt: ${attempt}`,
+  ].join("\n")
+
+const changedPaths = new Set<string>()
+const commits: { sha: string; title: string; finding: string }[] = []
+const commitIdentity = [
+  "-c",
+  "user.name=opengeni-improvement[bot]",
+  "-c",
+  "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+]
+
+for (const fix of resolvedFixes) {
+  for (const change of fix.changes) {
+    mkdirSync(dirname(change.fullPath), { recursive: true })
+    writeFileSync(change.fullPath, change.content, "utf8")
+  }
+  const fixPaths = [...new Set(fix.changes.map((change) => change.relative))]
+  if (fixPaths.length === 0) continue
+  git(["add", "--", ...fixPaths])
+  const stagedPaths = git(["diff", "--cached", "--name-only"])
+    .split("\n")
+    .map((path) => path.trim())
+    .filter((path) => path !== "")
+  if (stagedPaths.length === 0) {
+    console.log(`Skipped review finding without file changes: ${fix.finding}`)
+    continue
+  }
+  git([...commitIdentity, "commit", "-m", commitMessage(fix, attempt)])
+  const sha = git(["rev-parse", "--short", "HEAD"])
+  for (const path of stagedPaths) changedPaths.add(path)
+  commits.push({ sha, title: fix.title, finding: fix.finding })
+  console.log(`Committed ${sha} for review finding: ${fix.finding}`)
+}
+
+if (commits.length === 0) {
   console.log("The improvement agent made no changes.")
   appendSummary("## PR improvement\n\nThe improvement agent made no changes.\n")
   await upsertImprovementComment(
@@ -446,26 +562,24 @@ if (changedPaths.length === 0 || git(["status", "--porcelain"]) === "") {
   process.exit(1)
 }
 
-git(["add", "--", ...changedPaths])
-git([
-  "-c",
-  "user.name=opengeni-improvement[bot]",
-  "-c",
-  "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-  "commit",
-  "-m",
-  `chore: apply PR review fixes (attempt ${attempt}) ${IMPROVEMENT_MARKER}`,
-])
 git(["push", "origin", `HEAD:${headRef}`])
 await triggerReviewWorkflow(headRef)
 
+const changedPathList = [...changedPaths]
+const commitSection = commits
+  .map(({ sha, title, finding }) => `- \`${sha}\` ${title} (${finding})`)
+  .join("\n")
 const summary = improvement.summary === "" ? "(no summary)" : improvement.summary
 console.log(
-  JSON.stringify({ attempt, summary, files: changedPaths, sessionId: reply.sessionId }, null, 2),
+  JSON.stringify(
+    { attempt, summary, files: changedPathList, commits, sessionId: reply.sessionId },
+    null,
+    2,
+  ),
 )
 appendSummary(
-  `## PR improvement (attempt ${attempt})\n\n${summary}\n\nChanged files:\n\n${changedPaths.map((path) => `- \`${path}\``).join("\n")}\n`,
+  `## PR improvement (attempt ${attempt})\n\n${summary}\n\nCommits:\n\n${commitSection}\n\nChanged files:\n\n${changedPathList.map((path) => `- \`${path}\``).join("\n")}\n`,
 )
 await upsertImprovementComment(
-  `${IMPROVEMENT_COMMENT_MARKER}\n## PR improvement (attempt ${attempt})\n\n${summary}\n\nChanged files:\n\n${changedPaths.map((path) => `- \`${path}\``).join("\n")}\n`,
+  `${IMPROVEMENT_COMMENT_MARKER}\n## PR improvement (attempt ${attempt})\n\n${summary}\n\nCommits:\n\n${commitSection}\n\nChanged files:\n\n${changedPathList.map((path) => `- \`${path}\``).join("\n")}\n`,
 )

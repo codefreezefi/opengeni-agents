@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://cdn.jsdelivr.net/npm/opengeni/schemas/agent.schema.json
 key: pr-review-improvement
 name: "PR review: improvement"
-description: Fixes the findings reported by the PR review agents. Replies with full-file replacement JSON.
+description: Fixes the findings reported by the PR review agents. Replies with one full-file replacement JSON entry per finding.
 instructions: ./pr-review-improvement.md
 
 # Model: GLM 5.3 on Melious (glm-5.3), connected to the
