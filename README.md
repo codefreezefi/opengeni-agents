@@ -114,6 +114,10 @@ published review instructions of the enabled agents, and a fix follows these
 instructions. If the runner cannot fetch the published instructions, it uses the
 short instruction summaries that are built into the runner.
 
+The runner also reads the review comments that people write on the pull request
+diff, and gives these comments to the agent. The agent addresses these comments
+in the same way as review findings.
+
 ```sh
 npx opengeni-pr-improve
 ```

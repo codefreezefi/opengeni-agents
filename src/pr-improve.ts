@@ -112,6 +112,24 @@ type ReviewComment = {
   user: { login: string; type: string }
 }
 
+type RawInlineComment = {
+  body: string
+  path: string
+  created_at: string
+  line: unknown
+  original_line: unknown
+  user: { login: string; type: unknown }
+}
+
+const isHumanInlineComment = (candidate: unknown): candidate is RawInlineComment =>
+  isRecord(candidate) &&
+  typeof candidate.body === "string" &&
+  typeof candidate.path === "string" &&
+  typeof candidate.created_at === "string" &&
+  isRecord(candidate.user) &&
+  candidate.user.type !== "Bot" &&
+  typeof candidate.user.login === "string"
+
 const isBotCommentBy = (
   candidate: unknown,
   allowedLogins: readonly string[],
@@ -373,12 +391,36 @@ if (findingComments.length === 0 && instruction === undefined) {
   process.exit(0)
 }
 
+const rawInlineComments = await githubRequest(
+  `/repos/${repository}/pulls/${number}/comments?per_page=100`,
+)
+const inlineComments = (Array.isArray(rawInlineComments) ? rawInlineComments : [])
+  .filter(isHumanInlineComment)
+  .map((comment) => ({
+    author: comment.user.login,
+    body: comment.body,
+    path: comment.path,
+    line:
+      typeof comment.line === "number"
+        ? comment.line
+        : typeof comment.original_line === "number"
+          ? comment.original_line
+          : undefined,
+    createdAt: comment.created_at,
+  }))
+  .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+const inlineCommentSections = inlineComments.map((comment) => {
+  const location = comment.line === undefined ? "" : ` line ${comment.line}`
+  return `@${comment.author} on \`${comment.path}\`${location}:\n\n${comment.body}`
+})
+
 const referencedFiles = [
-  ...new Set(
-    findingComments.flatMap((comment) =>
+  ...new Set([
+    ...findingComments.flatMap((comment) =>
       [...comment.matchAll(/^### \d+\.\s+`([^`]+)`/gmu)].map((match) => match[1].trim()),
     ),
-  ),
+    ...inlineComments.map((comment) => comment.path),
+  ]),
 ].filter((path) => path !== "")
 
 const gitDiff = (...args: string[]): string =>
@@ -465,6 +507,14 @@ const prompt = [
   "",
   "Review findings:",
   findingComments.join("\n\n---\n\n"),
+  ...(inlineCommentSections.length === 0
+    ? []
+    : [
+        "",
+        "Review comments from people:",
+        inlineCommentSections.join("\n\n---\n\n"),
+        "Address these comments like review findings.",
+      ]),
   "",
   "Changed files:",
   stat === "" ? "(none)" : stat,
