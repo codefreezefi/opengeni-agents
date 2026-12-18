@@ -10,6 +10,7 @@ const REVIEW_AGENTS = [
   { key: "pr-review-documentation", check: "documentation", label: "documentation" },
   { key: "pr-review-security", check: "security", label: "security" },
   { key: "pr-review-test-coverage", check: "test-coverage", label: "test coverage" },
+  { key: "pr-review-domain-rules", check: "domain-rules", label: "domain rules" },
 ] as const
 
 type ReviewAgent = (typeof REVIEW_AGENTS)[number]
@@ -204,6 +205,26 @@ const dependencyReport = (): string | undefined => {
   return result.status === 0 ? "{}" : undefined
 }
 
+const RULES_DOCUMENT_CANDIDATES = [
+  "docs/rules.md",
+  "RULES.md",
+  "docs/RULES.md",
+  "docs/business-rules.md",
+  "docs/domain-rules.md",
+] as const
+
+type RulesDocument = { path: string; content: string }
+
+const rulesDocumentContext = (): RulesDocument | undefined => {
+  const configured = envValue("RULES_DOCUMENT")
+  const candidates = configured === undefined ? [...RULES_DOCUMENT_CANDIDATES] : [configured]
+  for (const path of candidates) {
+    const content = readOptionalFile(path)
+    if (content !== undefined) return { path, content }
+  }
+  return undefined
+}
+
 const isTestFile = (path: string): boolean =>
   /(^|\/)(__tests__|tests?)\//u.test(path) || /\.(test|spec)\.[^/]+$/u.test(path)
 
@@ -245,6 +266,7 @@ const contexts = {
   readme: wantsCheck("documentation") ? readOptionalFile("README.md") : undefined,
   dependencyReport: wantsCheck("security") ? dependencyReport() : undefined,
   existingTests: wantsCheck("test-coverage") ? existingTestsContext() : undefined,
+  rulesDocument: wantsCheck("domain-rules") ? rulesDocumentContext() : undefined,
 }
 
 const buildPrompt = (agent: ReviewAgent): string => {
@@ -266,6 +288,16 @@ const buildPrompt = (agent: ReviewAgent): string => {
   if (agent.check === "test-coverage") {
     sections.push(
       contexts.existingTests ?? "Existing test files for the changed modules: none found.",
+    )
+  }
+  if (agent.check === "domain-rules") {
+    sections.push(
+      contexts.rulesDocument === undefined
+        ? "Rules document: not found. The repository has no business and domain rules document."
+        : `Business and domain rules from ${contexts.rulesDocument.path}:\n\n${markdownFence(
+            "markdown",
+            truncate(contexts.rulesDocument.content, MAX_CONTEXT_CHARS),
+          )}`,
     )
   }
   return sections.join("\n\n")
